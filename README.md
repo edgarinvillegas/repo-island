@@ -16,9 +16,9 @@ On foot and in the air:
 
 - WASD or arrows: move. Shift: sprint (or boost while flying).
 - Space: jump. Space again in the air: double jump. Hold Space: jetpack.
-- Let go of Space high up and the glider opens; at the very top it hovers. C or Ctrl: drop fast instead.
+- Let go of Space high up and the glider opens; at the very top it hovers. C or Ctrl: drop fast instead (only does something in the air).
 - Click: capture the mouse to look around (Esc frees it). Or drag to look, Q/E to turn.
-- Click with the mouse captured, or F at any time: inspect the building in the centre of the screen.
+- Click with the mouse captured, or F at any time: inspect the building under the dot in the centre of the screen.
 - G: fly to the inspected building. `/`: search files, functions and districts, Enter to fly there.
 - Scroll or pinch: zoom from the street out to the satellite map. M: jump between the two.
 

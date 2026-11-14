@@ -49,6 +49,8 @@ interface GameState {
   locked: boolean;
   travel: TravelRequest | null;
   zoom: ZoomRequest | null;
+  /** Counts inspect attempts that found no building, so the HUD can say so. */
+  aimMisses: number;
 
   fetchWorlds(): Promise<void>;
   openWorld(name: string): Promise<void>;
@@ -62,6 +64,7 @@ interface GameState {
   goToDistrict(districtId: string): void;
   zoomTo(distance: number): void;
   enterDistrict(districtId: string): void;
+  missAim(): void;
 }
 
 let seq = 0;
@@ -73,6 +76,7 @@ const fresh = {
   locked: false,
   travel: null,
   zoom: null,
+  aimMisses: 0,
 };
 
 export const useGame = create<GameState>((set, get) => ({
@@ -148,6 +152,10 @@ export const useGame = create<GameState>((set, get) => ({
 
   zoomTo(distance) {
     set({ zoom: { seq: ++seq, distance } });
+  },
+
+  missAim() {
+    set({ aimMisses: get().aimMisses + 1 });
   },
 
   enterDistrict(districtId) {

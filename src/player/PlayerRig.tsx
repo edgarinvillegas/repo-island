@@ -140,6 +140,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
     const inspect = () => {
       const hit = aim(900);
       if (hit) useGame.getState().select(hit);
+      else useGame.getState().missAim();
     };
     const aim = (range: number): string | null => {
       const e = camera.matrixWorld.elements;
@@ -209,7 +210,8 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
     const typing = (e: KeyboardEvent) =>
       e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Ctrl is the dive key, so it cannot rule a key press out.
+      if (typing(e) || e.metaKey || e.altKey) return;
       if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
       if (e.repeat) return;
       keys.current.add(e.code);
@@ -328,7 +330,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       i.moveZ = direction.z;
       i.sprint = isDown(k, "ShiftLeft", "ShiftRight");
       i.jump = k.has("Space");
-      i.dive = isDown(k, "KeyC", "ControlLeft");
+      i.dive = isDown(k, "KeyC", "ControlLeft", "ControlRight");
       stepPlayer(p, i, dt, colliders);
     }
 

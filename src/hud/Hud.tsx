@@ -69,6 +69,31 @@ function DistrictPopup({ world }: { world: LoadedWorld }) {
   );
 }
 
+/**
+ * Marks the centre of the screen, which is what F (or a click with the mouse
+ * captured) inspects, and says so when there was no building there.
+ */
+function Crosshair({ locked }: { locked: boolean }) {
+  const misses = useGame((s) => s.aimMisses);
+  const [missed, setMissed] = useState(false);
+  useEffect(() => {
+    if (misses === 0) return;
+    setMissed(true);
+    const timer = setTimeout(() => setMissed(false), 1400);
+    return () => clearTimeout(timer);
+  }, [misses]);
+  return (
+    <>
+      <div className={locked ? "crosshair locked" : "crosshair"} aria-hidden="true" />
+      {missed && (
+        <p key={misses} className="aim-miss" role="status">
+          No building there. Aim the dot at one.
+        </p>
+      )}
+    </>
+  );
+}
+
 export function Hud({ world }: { world: LoadedWorld }) {
   const zoomTo = useGame((s) => s.zoomTo);
   const closeWorld = useGame((s) => s.closeWorld);
@@ -95,7 +120,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
   return (
     <div className="hud">
       <DistrictLabels world={world} />
-      {locked && <div className="crosshair" aria-hidden="true" />}
+      {!mapView && <Crosshair locked={locked} />}
       <header className="top-bar">
         <div className="title">
           <strong>{model.name}</strong>
@@ -129,7 +154,8 @@ export function Hud({ world }: { world: LoadedWorld }) {
         ) : (
           <>
             <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump, again to double jump, hold for
-            jetpack · release to glide · <b>C</b> dive · <b>{locked ? "Click" : "F"}</b> inspect ·{" "}
+            jetpack · release to glide · <b>C</b> drop fast in the air · <b>{locked ? "Click" : "F"}</b>{" "}
+            inspect the building under the dot ·{" "}
             <b>Scroll</b> zoom to satellite · {locked ? "Esc: free the mouse" : "Click: mouse look"}
           </>
         )}
