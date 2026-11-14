@@ -187,7 +187,9 @@ export const MOVE = {
   radius: 0.45,
   height: 1.8,
   run: 9,
-  sprint: 17,
+  sprint: 30,
+  /** Shift while flying multiplies jetpack and glider speed by this. */
+  flightBoost: 2,
   groundAccel: 80,
   airAccel: 28,
   gravity: 34,
@@ -357,7 +359,7 @@ export function stepPlayer(p: PlayerState, input: PlayerInput, dt: number, c: Co
     mx /= length;
     mz /= length;
   }
-  const boost = input.sprint ? 1.5 : 1;
+  const boost = input.sprint ? MOVE.flightBoost : 1;
   let speed: number;
   let accel: number;
   if (mode === "ground") {

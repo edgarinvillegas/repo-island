@@ -65,7 +65,8 @@ export function Character() {
     root.current!.rotation.y = live.facing;
 
     // Legs and arms swing with distance covered, so feet do not slide.
-    a.stride += live.speed * dt * 0.75;
+    // Capped so a sprint does not turn the legs into a blur.
+    a.stride += Math.min(live.speed, 16) * dt * 0.75;
     a.swing = ease(a.swing, grounded ? Math.min(1, live.speed / 9) : 0, 12, dt);
     const swing = Math.sin(a.stride) * 0.95 * a.swing;
     const tuck = grounded ? 0 : mode === "glide" || mode === "dive" || mode === "travel" ? 0.15 : 0.5;
