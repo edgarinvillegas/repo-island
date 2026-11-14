@@ -9,6 +9,11 @@ export interface GameEvents {
   "rode-stream": { sourceId: string; targetId: string; type: string };
   /** A building or room the player has now seen up close. */
   "visited-node": { nodeId: string; buildingId: string };
+  /** The player went through the door of a building, or came back out. */
+  "entered-interior": { buildingId: string };
+  "left-interior": { buildingId: string };
+  /** The guided tour moved to a stop. `buildingId` is null for a step without places. */
+  "tour-step": { step: number; stop: number; title: string; buildingId: string | null };
 }
 
 type Handler<K extends keyof GameEvents> = (payload: GameEvents[K]) => void;

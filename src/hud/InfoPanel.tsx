@@ -16,6 +16,9 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
   const select = useGame((s) => s.select);
   const goToBuilding = useGame((s) => s.goToBuilding);
   const pingFrom = useGame((s) => s.pingFrom);
+  const enter = useGame((s) => s.enter);
+  const seen = useGame((s) => s.seen);
+  const insideId = useGame((s) => s.interior?.buildingId ?? null);
   const visited = useGame((s) => (selectedId ? s.visited.has(selectedId) : false));
   const { model, layout } = world;
   const building = selectedId ? model.buildings.get(selectedId) : undefined;
@@ -78,6 +81,9 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
         <button type="button" className="go" onClick={() => pingFrom(building.id)}>
           Ping <kbd>R</kbd>
         </button>
+        <button type="button" className="go" disabled={insideId === building.id} onClick={() => enter(building.id)}>
+          Go inside
+        </button>
       </header>
 
       <dl className="facts">
@@ -123,7 +129,7 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
           </h3>
           <ul className="rooms">
             {rooms.slice(0, MAX_ROOMS).map((room) => (
-              <li key={room.node.id} title={room.node.summary}>
+              <li key={room.node.id} title={room.node.summary} className={seen.has(room.node.id) ? "read" : undefined}>
                 <small>{room.node.type}</small> {room.node.name}
               </li>
             ))}

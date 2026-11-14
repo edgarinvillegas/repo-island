@@ -2,10 +2,20 @@
 import { create } from "zustand";
 import { parseGraph } from "../graph/load";
 import { buildModel, type WorldModel } from "../graph/model";
+import { planInterior, type InteriorPlan } from "../world/interiorPlan";
 import { LAYOUT, layoutWorld, type WorldLayout } from "../world/layout";
 import { buildStreams, type StreamNetwork } from "../world/streamNet";
 import { bus } from "./events";
-import { emptySave, loadSave, markVisited, writeSave, type KeyValueStore, type SaveData } from "./progress";
+import {
+  emptySave,
+  loadSave,
+  markTourStep,
+  markVisited,
+  writeSave,
+  type KeyValueStore,
+  type SaveData,
+} from "./progress";
+import { buildTour, clampTourStep, tourAdvance, type TourPlan, type TourPosition } from "./tour";
 
 export interface WorldInfo {
   name: string;
@@ -18,8 +28,15 @@ export interface LoadedWorld {
   model: WorldModel;
   layout: WorldLayout;
   streams: StreamNetwork;
+  tour: TourPlan;
   warnings: string[];
 }
+
+/**
+ * Where the guided tour stands. "offer": waiting to be started. "on": flying
+ * from stop to stop. "done": the last stop was passed. "off": put away.
+ */
+export type TourMode = "offer" | "on" | "done" | "off";
 
 /** A request to ride a stream. `seq` makes repeats distinct. */
 export interface RideRequest {
@@ -76,6 +93,14 @@ interface GameState {
   /** Index of the stream being ridden right now. */
   ridingStream: number | null;
   ping: PingRequest | null;
+  /** The building the player is inside, laid out; null out in the city. */
+  interior: InteriorPlan | null;
+  /** Node id of the terminal the player is standing at indoors. */
+  terminalId: string | null;
+  /** Rooms (functions, classes) whose terminal the player has read. */
+  seen: ReadonlySet<string>;
+  tourMode: TourMode;
+  tourAt: TourPosition;
 
   fetchWorlds(): Promise<void>;
   openWorld(name: string): Promise<void>;
@@ -99,6 +124,21 @@ interface GameState {
   pingFrom(buildingId: string): void;
   /** Forgets every visit in this world: the city goes dark again. */
   resetProgress(): void;
+  /** Goes inside a building, from wherever the player is. */
+  enter(buildingId: string): void;
+  /** Back out to the street in front of the building. */
+  leave(): void;
+  /** Sets the terminal the player stands at, and marks it read. */
+  atTerminal(nodeId: string | null): void;
+  /** Starts the tour, or carries on from the saved step. */
+  tourStart(): void;
+  /** Moves one stop forward or back and flies there. */
+  tourMove(delta: 1 | -1): void;
+  /** Flies to a stop of the current step. */
+  tourStop(stop: number): void;
+  tourRestart(): void;
+  /** Puts the tour away, or brings its card back. */
+  tourToggle(): void;
 }
 
 /** Browser storage, or null where there is none (tests, private modes that throw). */
@@ -136,7 +176,32 @@ const fresh = {
   ride: null,
   ridingStream: null,
   ping: null,
+  interior: null,
+  terminalId: null,
 };
+
+const TOUR_BEGIN: TourPosition = { step: 0, stop: 0 };
+
+/** A flight to the street in front of a building, facing it. */
+function travelTo(buildingId: string): TravelRequest | null {
+  const lot = useGame.getState().world?.layout.lots.get(buildingId);
+  if (!lot) return null;
+  const x = lot.x + lot.w / 2;
+  return { seq: ++seq, x, z: lot.z - LAYOUT.alley / 2, lookX: x, lookZ: lot.z + lot.d / 2 };
+}
+
+/** Moves the tour to a stop, saves the step and flies the player there. */
+function flyToStop(at: TourPosition): void {
+  const { world } = useGame.getState();
+  const step = world?.tour.steps[at.step];
+  if (!step) return;
+  const stop = step.stops[at.stop];
+  save = markTourStep(save, at.step);
+  persist(save);
+  const travel = stop ? travelTo(stop.buildingId) : null;
+  useGame.setState(travel ? { tourAt: at, travel } : { tourAt: at });
+  bus.emit("tour-step", { step: at.step, stop: at.stop, title: step.title, buildingId: stop?.buildingId ?? null });
+}
 
 export const useGame = create<GameState>((set, get) => ({
   worlds: null,
@@ -144,6 +209,9 @@ export const useGame = create<GameState>((set, get) => ({
   loading: null,
   error: null,
   visited: new Set<string>(),
+  seen: new Set<string>(),
+  tourMode: "off",
+  tourAt: TOUR_BEGIN,
   ...fresh,
 
   async fetchWorlds() {
@@ -175,11 +243,16 @@ export const useGame = create<GameState>((set, get) => ({
       const store = storage();
       // Ids from an older analysis of the project are dropped on load.
       save = store ? loadSave(store, name, new Set(model.buildingOf.keys())) : emptySave(name);
+      const tour = buildTour(model);
       set({
-        world: { name, model, layout, streams: buildStreams(model, layout), warnings },
+        world: { name, model, layout, streams: buildStreams(model, layout), tour, warnings },
         loading: null,
         error: null,
         visited: new Set(save.visited.filter((id) => model.buildings.has(id))),
+        seen: new Set(save.visited.filter((id) => !model.buildings.has(id))),
+        // The tour is how a world opens: offered first, from where it was left.
+        tourMode: tour.steps.length > 0 ? "offer" : "off",
+        tourAt: { step: clampTourStep(tour, save.tourStep), stop: 0 },
         ...fresh,
       });
     } catch (error) {
@@ -188,7 +261,7 @@ export const useGame = create<GameState>((set, get) => ({
   },
 
   closeWorld() {
-    set({ world: null, visited: new Set<string>(), ...fresh });
+    set({ world: null, visited: new Set<string>(), seen: new Set<string>(), tourMode: "off", tourAt: TOUR_BEGIN, ...fresh });
   },
 
   visit(buildingIds) {
@@ -227,7 +300,74 @@ export const useGame = create<GameState>((set, get) => ({
     if (!world) return;
     save = emptySave(world.name);
     persist(save);
-    set({ visited: new Set<string>() });
+    set({ visited: new Set<string>(), seen: new Set<string>(), tourAt: TOUR_BEGIN });
+  },
+
+  enter(buildingId) {
+    const { world, interior } = get();
+    const building = world?.model.buildings.get(buildingId);
+    const lot = world?.layout.lots.get(buildingId);
+    if (!building || !lot || interior?.buildingId === buildingId) return;
+    get().visit([buildingId]);
+    set({
+      // The hall is built where the building stands, so the radar still makes sense.
+      interior: planInterior(building, lot.x + lot.w / 2, lot.z),
+      terminalId: null,
+      atBuildingId: buildingId,
+      rideStream: null,
+      hoveredId: null,
+    });
+    bus.emit("entered-interior", { buildingId });
+  },
+
+  leave() {
+    const { interior } = get();
+    if (!interior) return;
+    set({ interior: null, terminalId: null });
+    bus.emit("left-interior", { buildingId: interior.buildingId });
+  },
+
+  atTerminal(nodeId) {
+    const { terminalId, seen, world, interior } = get();
+    if (terminalId === nodeId) return;
+    set({ terminalId: nodeId });
+    if (!nodeId || !interior || seen.has(nodeId) || world?.model.buildings.has(nodeId)) return;
+    save = markVisited(save, nodeId);
+    persist(save);
+    set({ seen: new Set([...seen, nodeId]) });
+    bus.emit("visited-node", { nodeId, buildingId: interior.buildingId });
+  },
+
+  tourStart() {
+    const { world, tourAt, tourMode } = get();
+    if (!world || world.tour.steps.length === 0) return;
+    const at = tourMode === "done" ? TOUR_BEGIN : tourAt;
+    set({ tourMode: "on" });
+    flyToStop(at);
+  },
+
+  tourMove(delta) {
+    const { world, tourAt, tourMode } = get();
+    if (!world || tourMode !== "on") return;
+    const next = tourAdvance(world.tour, tourAt, delta);
+    if (next) flyToStop(next);
+    else if (delta > 0) set({ tourMode: "done" });
+  },
+
+  tourStop(stop) {
+    const { world, tourAt } = get();
+    if (world?.tour.steps[tourAt.step]?.stops[stop]) flyToStop({ step: tourAt.step, stop });
+  },
+
+  tourRestart() {
+    set({ tourMode: "on" });
+    flyToStop(TOUR_BEGIN);
+  },
+
+  tourToggle() {
+    const { world, tourMode } = get();
+    if (!world || world.tour.steps.length === 0) return;
+    set({ tourMode: tourMode === "off" ? "offer" : "off" });
   },
 
   select(buildingId) {
@@ -239,13 +379,8 @@ export const useGame = create<GameState>((set, get) => ({
   },
 
   goToBuilding(buildingId) {
-    const lot = get().world?.layout.lots.get(buildingId);
-    if (!lot) return;
-    const x = lot.x + lot.w / 2;
-    set({
-      selectedId: buildingId,
-      travel: { seq: ++seq, x, z: lot.z - LAYOUT.alley / 2, lookX: x, lookZ: lot.z + lot.d / 2 },
-    });
+    const travel = travelTo(buildingId);
+    if (travel) set({ selectedId: buildingId, travel });
   },
 
   goToDistrict(districtId) {

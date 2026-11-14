@@ -3,6 +3,7 @@
 // Pure functions; PlayerRig.tsx feeds them input and applies the result.
 import type { Complexity } from "../graph/types";
 import { buildingParts } from "../world/buildings";
+import type { InteriorPlan } from "../world/interiorPlan";
 import { LAYOUT, type Rect, type WorldLayout } from "../world/layout";
 import type { Point3 } from "../world/streamNet";
 
@@ -33,45 +34,71 @@ export interface Colliders {
 const CELL = 48;
 const cellKey = (ix: number, iz: number) => (ix + 32768) * 65536 + (iz + 32768);
 
+/** Puts columns into the spatial grid. */
+export function makeColliders(columns: Column[], bounds: Rect, skyline: number, ceiling: number): Colliders {
+  const cells = new Map<number, number[]>();
+  columns.forEach((column, index) => {
+    for (let ix = Math.floor(column.minX / CELL); ix <= Math.floor(column.maxX / CELL); ix++) {
+      for (let iz = Math.floor(column.minZ / CELL); iz <= Math.floor(column.maxZ / CELL); iz++) {
+        const key = cellKey(ix, iz);
+        const list = cells.get(key);
+        if (list) list.push(index);
+        else cells.set(key, [index]);
+      }
+    }
+  });
+  return { columns, cells, bounds, skyline, ceiling };
+}
+
 export function buildColliders(
   layout: WorldLayout,
   complexityOf: (buildingId: string) => Complexity,
 ): Colliders {
   const columns: Column[] = [];
-  const cells = new Map<number, number[]>();
   for (const lot of layout.lots.values()) {
     for (const part of buildingParts(lot, complexityOf(lot.buildingId))) {
       // Upper tiers sit on wider ones, so every part can reach the ground.
-      const column: Column = {
+      columns.push({
         minX: part.cx - part.w / 2,
         maxX: part.cx + part.w / 2,
         minZ: part.cz - part.d / 2,
         maxZ: part.cz + part.d / 2,
         top: part.y + part.h,
         buildingId: part.buildingId,
-      };
-      const index = columns.push(column) - 1;
-      for (let ix = Math.floor(column.minX / CELL); ix <= Math.floor(column.maxX / CELL); ix++) {
-        for (let iz = Math.floor(column.minZ / CELL); iz <= Math.floor(column.maxZ / CELL); iz++) {
-          const key = cellKey(ix, iz);
-          const list = cells.get(key);
-          if (list) list.push(index);
-          else cells.set(key, [index]);
-        }
-      }
+      });
     }
   }
   const b = layout.bounds;
   const edge = LAYOUT.avenue;
   const span = Math.max(b.w, b.d);
   const skyline = layout.maxHeight;
-  return {
+  return makeColliders(
     columns,
-    cells,
-    bounds: { x: b.x - edge, z: b.z - edge, w: b.w + 2 * edge, d: b.d + 2 * edge },
+    { x: b.x - edge, z: b.z - edge, w: b.w + 2 * edge, d: b.d + 2 * edge },
     skyline,
-    ceiling: skyline + 15 + Math.min(600, Math.max(120, span * 0.45)),
-  };
+    skyline + 15 + Math.min(600, Math.max(120, span * 0.45)),
+  );
+}
+
+/**
+ * Collisions for the inside of a building. `buildingId` of a column holds the
+ * terminal's node id, or nothing for floors and walls. The skyline equals the
+ * ceiling, so flying up indoors never pulls the camera back.
+ */
+export function interiorColliders(plan: InteriorPlan): Colliders {
+  const columns: Column[] = plan.boxes.map((box) => ({
+    minX: box.minX,
+    maxX: box.maxX,
+    minZ: box.minZ,
+    maxZ: box.maxZ,
+    top: box.top,
+    buildingId: box.id,
+  }));
+  const ceiling = plan.height - 2.4;
+  // The walkable area stops short of the walls, so the player never overlaps one.
+  const m = MOVE.radius + 0.05;
+  const r = plan.rect;
+  return makeColliders(columns, { x: r.x + m, z: r.z + m, w: r.w - 2 * m, d: r.d - 2 * m }, ceiling, ceiling);
 }
 
 /** Calls `visit` for every column overlapping the rectangle (some may repeat). */

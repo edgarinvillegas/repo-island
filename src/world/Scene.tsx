@@ -7,6 +7,7 @@ import { Character, Waypoint } from "../player/Character";
 import { PlayerRig } from "../player/PlayerRig";
 import { City } from "./City";
 import { Effects } from "./Effects";
+import { Interior } from "./Interior";
 import { LabelTracker } from "./Labels";
 import { SKY } from "./palette";
 import { Beacons, Sky } from "./Sky";
@@ -27,7 +28,35 @@ function SelectedWaypoint({ world }: { world: LoadedWorld }) {
   );
 }
 
+/** Gold beams over the places the current tour step is about. */
+function TourBeams({ world }: { world: LoadedWorld }) {
+  const on = useGame((s) => s.tourMode === "on");
+  const at = useGame((s) => s.tourAt);
+  if (!on) return null;
+  const stops = world.tour.steps[at.step]?.stops ?? [];
+  return (
+    <>
+      {stops.map((stop, index) => {
+        const lot = world.layout.lots.get(stop.buildingId);
+        if (!lot) return null;
+        return (
+          <Waypoint
+            key={stop.buildingId}
+            x={lot.x + lot.w / 2}
+            z={lot.z + lot.d / 2}
+            base={lot.h}
+            height={Math.max(200, world.layout.maxHeight * 1.3)}
+            color="#ffc233"
+            opacity={index === at.stop ? 0.6 : 0.25}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 export function Scene({ world }: { world: LoadedWorld }) {
+  const interior = useGame((s) => s.interior);
   return (
     <Canvas
       className="scene"
@@ -39,13 +68,18 @@ export function Scene({ world }: { world: LoadedWorld }) {
       <color attach="background" args={[SKY.fog]} />
       <PlayerRig world={world} />
       <Sky />
-      <Streets world={world} />
-      <City world={world} />
-      <Beacons world={world} />
-      <PingRing world={world} />
-      <Streams world={world} />
+      {/* The city stays loaded while the player is indoors, only hidden. */}
+      <group visible={!interior}>
+        <Streets world={world} />
+        <City world={world} />
+        <Beacons world={world} />
+        <PingRing world={world} />
+        <Streams world={world} />
+        <SelectedWaypoint world={world} />
+        <TourBeams world={world} />
+      </group>
+      {interior && <Interior world={world} plan={interior} />}
       <Character />
-      <SelectedWaypoint world={world} />
       <LabelTracker world={world} />
       <Effects />
     </Canvas>

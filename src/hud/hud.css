@@ -908,3 +908,276 @@ kbd {
     animation: none;
   }
 }
+
+/* Guided tour */
+
+.tour-card {
+  position: absolute;
+  top: 98px;
+  left: 12px;
+  width: min(330px, calc(100vw - 24px));
+  max-height: calc(100vh - 366px);
+  overflow-y: auto;
+  padding: 12px 16px 14px;
+  --neon: #ffc233;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--neon) 40%, transparent);
+  border-left: 2px solid var(--neon);
+  border-radius: 10px;
+  backdrop-filter: blur(10px);
+}
+
+.tour-card .kicker,
+.inside-card .kicker,
+.terminal-card .kicker {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--neon);
+}
+
+.tour-card h2,
+.inside-card h2,
+.terminal-card h2 {
+  margin: 2px 0 6px;
+  font-size: 17px;
+  line-height: 1.25;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.tour-card p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.tour-card .narration {
+  color: var(--text);
+}
+
+.tour-card .stops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-card .stops button {
+  padding: 2px 8px;
+  font: 12px ui-monospace, Menlo, monospace;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.tour-card .stops button.current {
+  color: #05060d;
+  background: var(--neon);
+  border-color: var(--neon);
+}
+
+.tour-card .inside-hint {
+  font-size: 12px;
+  color: var(--neon);
+}
+
+.tour-card .inside-hint span {
+  font-family: ui-monospace, Menlo, monospace;
+  color: #fff;
+}
+
+.tour-card .inside-hint .found {
+  color: #8dffc4;
+}
+
+.tour-card .actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.tour-card .actions button,
+.inside-card button {
+  padding: 5px 11px;
+  font-size: 13px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.tour-card .actions button.primary {
+  background: color-mix(in srgb, var(--neon) 20%, transparent);
+  border-color: var(--neon);
+}
+
+.tour-card .actions button.quiet {
+  margin-left: auto;
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+}
+
+.tour-card .actions button:disabled,
+.info-panel .go:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.tour-card button:hover,
+.tour-card button:focus-visible,
+.inside-card button:hover,
+.inside-card button:focus-visible {
+  border-color: var(--neon);
+  outline: none;
+}
+
+.top-bar nav button[aria-pressed="true"] {
+  border-color: #ffc233;
+}
+
+/* The sonar summary moves aside while the tour card is up. */
+.tour-card ~ .ping-card {
+  left: 354px;
+  top: 98px;
+}
+
+.info-panel .rooms li.read {
+  color: #8dffc4;
+}
+
+/* Interiors */
+
+.enter-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 134px;
+  margin: 0;
+  padding: 6px 14px;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 480px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.enter-prompt strong {
+  color: #fff;
+}
+
+.enter-prompt span {
+  margin-left: 8px;
+  color: var(--muted);
+}
+
+.enter-prompt kbd {
+  margin-right: 6px;
+  padding: 1px 6px;
+  font: 12px ui-monospace, Menlo, monospace;
+  color: #05060d;
+  background: var(--text);
+  border-radius: 4px;
+}
+
+.inside-card {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  width: 270px;
+  max-height: 42vh;
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent);
+  border-radius: 10px;
+  backdrop-filter: blur(10px);
+}
+
+.inside-card ol {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.inside-card li {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 2px 6px;
+  border-left: 2px solid transparent;
+}
+
+.inside-card li.current {
+  border-left-color: var(--neon);
+  background: color-mix(in srgb, var(--neon) 10%, transparent);
+}
+
+.inside-card li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.inside-card li em {
+  flex: none;
+  font-style: normal;
+  color: var(--muted);
+}
+
+.terminal-card {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  width: min(560px, calc(100vw - 620px));
+  min-width: 300px;
+  max-height: 38vh;
+  overflow-y: auto;
+  padding: 12px 18px 14px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent);
+  border-top: 2px solid var(--neon);
+  border-radius: 10px;
+  box-shadow: 0 0 28px -8px var(--neon);
+  backdrop-filter: blur(10px);
+}
+
+.terminal-card h2 {
+  font: 600 19px/1.25 ui-monospace, Menlo, monospace;
+}
+
+.terminal-card p:not(.kicker) {
+  margin: 0;
+  font-size: 13px;
+}
+
+.terminal-card .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.terminal-card .tags li {
+  padding: 0 7px;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}

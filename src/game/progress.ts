@@ -6,7 +6,7 @@ export interface SaveData {
   world: string;
   /** Visited node ids (buildings and rooms). */
   visited: string[];
-  /** Index of the next tour step. */
+  /** Index of the tour step the player is on. */
   tourStep: number;
 }
 
@@ -54,4 +54,9 @@ export function writeSave(store: KeyValueStore, save: SaveData): void {
 /** Returns a new save with the node marked visited (same object if it already was). */
 export function markVisited(save: SaveData, nodeId: string): SaveData {
   return save.visited.includes(nodeId) ? save : { ...save, visited: [...save.visited, nodeId] };
+}
+
+/** Returns a new save with the tour at this step (same object if it already was). */
+export function markTourStep(save: SaveData, step: number): SaveData {
+  return save.tourStep === step ? save : { ...save, tourStep: step };
 }

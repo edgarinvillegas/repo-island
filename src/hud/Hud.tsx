@@ -1,14 +1,17 @@
 // Overlay for a loaded world: title bar, search, radar, district popup,
-// crosshair, hover tooltip and the controls reminder.
+// crosshair, hover tooltip, the tour card, the indoor cards and the controls
+// reminder.
 import { useEffect, useRef, useState } from "react";
 import { useGame, type LoadedWorld } from "../game/store";
 import { CAMERA } from "../player/camera";
 import { DistrictLabels } from "../world/Labels";
 import { neonColor } from "../world/palette";
 import { PING, pingFrom } from "../world/streamNet";
+import { EnterPrompt, InsideCard, TerminalCard } from "./Indoors";
 import { InfoPanel } from "./InfoPanel";
 import { Radar } from "./Radar";
 import { Search } from "./Search";
+import { TourCard } from "./Tour";
 
 function Tooltip({ world }: { world: LoadedWorld }) {
   const hoveredId = useGame((s) => s.hoveredId);
@@ -165,6 +168,9 @@ export function Hud({ world }: { world: LoadedWorld }) {
   const locked = useGame((s) => s.locked);
   const lit = useGame((s) => s.visited.size);
   const resetProgress = useGame((s) => s.resetProgress);
+  const inside = useGame((s) => s.interior !== null);
+  const tourMode = useGame((s) => s.tourMode);
+  const tourToggle = useGame((s) => s.tourToggle);
   const { model } = world;
 
   useEffect(() => {
@@ -185,8 +191,11 @@ export function Hud({ world }: { world: LoadedWorld }) {
 
   return (
     <div className="hud">
-      <DistrictLabels world={world} />
-      {!mapView && <Crosshair locked={locked} />}
+      {/* Kept mounted indoors: the tracker in the scene still drives the labels. */}
+      <div hidden={inside}>
+        <DistrictLabels world={world} />
+      </div>
+      {!mapView && !inside && <Crosshair locked={locked} />}
       <header className="top-bar">
         <div className="title">
           <strong>{model.name}</strong>
@@ -203,7 +212,16 @@ export function Hud({ world }: { world: LoadedWorld }) {
         </div>
         <Search world={world} />
         <nav>
-          <button type="button" onClick={() => zoomTo(mapView ? CAMERA.streetDistance : Infinity)}>
+          {world.tour.steps.length > 0 && (
+            <button type="button" aria-pressed={tourMode !== "off"} onClick={tourToggle}>
+              Tour
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={inside}
+            onClick={() => zoomTo(mapView ? CAMERA.streetDistance : Infinity)}
+          >
             {mapView ? "Street" : "Satellite"}
           </button>
           <button type="button" disabled={lit === 0} title="Forget every visit: the city goes dark again" onClick={resetProgress}>
@@ -215,15 +233,24 @@ export function Hud({ world }: { world: LoadedWorld }) {
         </nav>
       </header>
 
-      <DistrictPopup world={world} />
-      <PingCard world={world} />
-      {!mapView && <RidePrompt world={world} />}
+      {!inside && <DistrictPopup world={world} />}
+      <TourCard world={world} />
+      {!inside && <PingCard world={world} />}
+      {!mapView && !inside && <RidePrompt world={world} />}
+      {!mapView && !inside && <EnterPrompt world={world} />}
+      <TerminalCard world={world} />
       <InfoPanel world={world} />
-      <Radar world={world} />
+      {inside ? <InsideCard world={world} /> : <Radar world={world} />}
       <Tooltip world={world} />
 
       <footer className="help">
-        {mapView ? (
+        {inside ? (
+          <>
+            <b>WASD</b> move · <b>Space</b> jump, hold for jetpack · walk up to a screen to read it ·
+            steps lead up to the next floor · <b>Enter</b> or the door behind you: leave ·{" "}
+            <b>N</b> next tour stop
+          </>
+        ) : mapView ? (
           <>
             <b>Map</b> Drag: move · Right-drag: rotate · Click a building: inspect · Double-click or a
             district name: dive there · <b>R</b> ping the picked building · Scroll or M: back down
@@ -232,7 +259,8 @@ export function Hud({ world }: { world: LoadedWorld }) {
           <>
             <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump, again to double jump, hold for
             jetpack · release to glide · <b>C</b> drop fast in the air · <b>{locked ? "Click" : "F"}</b>{" "}
-            inspect the building under the dot · <b>R</b> sonar ping · <b>T</b> ride a stream ·{" "}
+            inspect the building under the dot · <b>Enter</b> go inside · <b>R</b> sonar ping ·{" "}
+            <b>T</b> ride a stream · <b>N</b> next tour stop ·{" "}
             <b>Scroll</b> zoom to satellite · {locked ? "Esc: free the mouse" : "Click: mouse look"}
           </>
         )}

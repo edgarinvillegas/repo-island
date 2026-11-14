@@ -304,7 +304,8 @@ export function City({ world }: { world: LoadedWorld }) {
       object={city.mesh}
       onPointerMove={(event: ThreeEvent<PointerEvent>) => {
         // With the mouse captured, the crosshair does the hovering instead.
-        if (document.pointerLockElement) return;
+        // Indoors the city is hidden and must not react.
+        if (document.pointerLockElement || useGame.getState().interior) return;
         event.stopPropagation();
         useGame.getState().hover(ownerOf(event));
       }}

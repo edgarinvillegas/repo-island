@@ -216,7 +216,21 @@ export function Character() {
 }
 
 /** A tall beam over the selected building, so the waypoint is visible from anywhere. */
-export function Waypoint({ x, z, base, height }: { x: number; z: number; base: number; height: number }) {
+export function Waypoint({
+  x,
+  z,
+  base,
+  height,
+  color = "#ffffff",
+  opacity = 0.35,
+}: {
+  x: number;
+  z: number;
+  base: number;
+  height: number;
+  color?: string;
+  opacity?: number;
+}) {
   const mesh = useRef<THREE.Mesh>(null);
   useFrame(() => {
     const width = Math.max(0.8, live.distance * 0.003);
@@ -226,10 +240,10 @@ export function Waypoint({ x, z, base, height }: { x: number; z: number; base: n
     <mesh ref={mesh} position={[x, base + height / 2, z]} raycast={() => null}>
       <boxGeometry args={[1, 1, 1]} />
       <meshBasicMaterial
-        color="#ffffff"
+        color={color}
         toneMapped={false}
         transparent
-        opacity={0.35}
+        opacity={opacity}
         blending={THREE.AdditiveBlending}
         depthWrite={false}
       />

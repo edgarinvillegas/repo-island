@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef } from "react";
 import type { PerspectiveCamera } from "three";
 import { bus } from "../game/events";
 import { useGame, type LoadedWorld, type TravelRequest } from "../game/store";
+import { inDoorway, INTERIOR, terminalNear, type InteriorPlan } from "../world/interiorPlan";
+import { LAYOUT } from "../world/layout";
 import { sharedUniforms } from "../world/shared";
 import { pickStream, rideDuration, ridePoint } from "../world/streamNet";
 import {
@@ -25,6 +27,7 @@ import {
   buildColliders,
   buildingsNear,
   groundAt,
+  interiorColliders,
   MOVE,
   raycast,
   spawnPlayer,
@@ -54,6 +57,8 @@ const AT_RANGE = 5;
 interface Rig {
   world: LoadedWorld;
   player: PlayerState;
+  /** The building the player is inside: its plan and its own collisions. */
+  inside: { plan: InteriorPlan; colliders: Colliders } | null;
   flight: Flight | null;
   /** Zoom the player asked for; altitude can force the view farther out. */
   wantDistance: number;
@@ -83,6 +88,7 @@ function createRig(world: LoadedWorld, colliders: Colliders, limits: ViewLimits)
     world,
     // The spawn point is on the street just south of a landmark: face it.
     player: spawnPlayer(colliders, spawn.x, spawn.z, 0),
+    inside: null,
     flight: null,
     wantDistance: CAMERA.streetDistance,
     distance: limits.maxDistance,
@@ -155,6 +161,8 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       else useGame.getState().missAim();
     };
     const aim = (range: number): string | null => {
+      // Indoors there are no buildings to point at.
+      if (rig().inside) return null;
       const e = camera.matrixWorld.elements;
       // The camera looks down its local -z axis.
       const p = camera.position;
@@ -228,6 +236,17 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (e.repeat) return;
       keys.current.add(e.code);
       const game = useGame.getState();
+      if (e.code === "Enter") {
+        // The door: in from the street, or back out from anywhere inside.
+        if (game.interior) game.leave();
+        else if (game.atBuildingId && !game.mapView) game.enter(game.atBuildingId);
+      }
+      if (e.code === "KeyN") {
+        if (game.tourMode === "on") game.tourMove(1);
+        else if (game.tourMode === "offer") game.tourStart();
+      }
+      if (e.code === "KeyP" && game.tourMode === "on") game.tourMove(-1);
+      if (game.interior) return;
       if (e.code === "KeyF") inspect();
       if (e.code === "KeyG" && game.selectedId) game.goToBuilding(game.selectedId);
       if (e.code === "KeyM") game.zoomTo(game.mapView ? CAMERA.streetDistance : Infinity);
@@ -271,8 +290,36 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
 
   // Requests from the HUD: fly somewhere, change the zoom.
   useEffect(() => {
+    /** Puts the player in the lobby, or back on the street in front of the building. */
+    const syncInterior = (plan: InteriorPlan | null) => {
+      const r = rigRef.current!;
+      if (plan === (r.inside?.plan ?? null)) return;
+      const was = r.inside;
+      if (r.flight?.mode === "ride") useGame.setState({ ridingStream: null });
+      r.flight = null;
+      r.yaw = Math.PI;
+      r.yawGoal = null;
+      r.panX = r.panZ = 0;
+      r.intro = false;
+      r.sinceNearCheck = 0;
+      if (plan) {
+        const indoors = interiorColliders(plan);
+        r.inside = { plan, colliders: indoors };
+        r.player = spawnPlayer(indoors, plan.spawn.x, plan.spawn.z, 0);
+        r.pitch = 0.14;
+      } else {
+        r.inside = null;
+        const lot = world.layout.lots.get(was!.plan.buildingId)!;
+        r.player = spawnPlayer(colliders, lot.x + lot.w / 2, lot.z - LAYOUT.alley / 2, 0);
+        r.pitch = CAMERA.defaultPitch;
+      }
+      // A cut, not a zoom: the two places are not the same space.
+      r.wantDistance = r.distance = r.clipped = plan ? INTERIOR.camera : CAMERA.streetDistance;
+    };
     const startFlight = (request: TravelRequest) => {
       const r = rigRef.current!;
+      // Flying somewhere from indoors starts at the building's door.
+      if (r.inside) useGame.getState().leave();
       const b = colliders.bounds;
       const x = clamp(request.x, b.x, b.x + b.w);
       const z = clamp(request.z, b.z, b.z + b.d);
@@ -294,7 +341,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
     const startRide = (index: number) => {
       const r = rigRef.current!;
       const stream = world.streams.list[index];
-      if (!stream || r.flight) return;
+      if (!stream || r.flight || r.inside) return;
       const from = { x: r.player.x, y: r.player.y, z: r.player.z };
       r.flight = { point: (s) => ridePoint(stream, from, s), duration: rideDuration(stream), elapsed: 0, mode: "ride" };
       // Look along the stream, a little from above, to watch the city pass.
@@ -306,6 +353,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
     };
     return useGame.subscribe((state, previous) => {
       const r = rigRef.current!;
+      if (state.interior !== previous.interior) syncInterior(state.interior);
       if (state.travel && state.travel !== previous.travel) startFlight(state.travel);
       if (state.ride && state.ride !== previous.ride) startRide(state.ride.stream);
       if (state.zoom && state.zoom !== previous.zoom) {
@@ -324,6 +372,8 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
     const p = r.player;
     const lim = limitsRef.current;
     const k = keys.current;
+    // Indoors the hall has its own floors and walls.
+    const solid = r.inside?.colliders ?? colliders;
     sharedUniforms.uTime.value += dt;
     r.frame++;
 
@@ -357,7 +407,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (Math.hypot(p.vx, p.vz) > 1) p.facing = Math.atan2(p.vx, p.vz);
       p.mode = f.mode;
       p.grounded = false;
-      p.above = p.y - groundAt(colliders, p.x, p.z, MOVE.radius, p.y + MOVE.step);
+      p.above = p.y - groundAt(solid, p.x, p.z, MOVE.radius, p.y + MOVE.step);
       if (f.elapsed >= f.duration) {
         r.flight = null;
         p.vx = p.vy = p.vz = 0;
@@ -373,11 +423,12 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       i.sprint = isDown(k, "ShiftLeft", "ShiftRight");
       i.jump = k.has("Space");
       i.dive = isDown(k, "KeyC", "ControlLeft", "ControlRight");
-      stepPlayer(p, i, dt, colliders);
+      stepPlayer(p, i, dt, solid);
     }
 
     // Zoom: the farther of what the player asked for and what altitude demands.
-    const forced = altitudeDistance(p.y, colliders.skyline, colliders.ceiling, lim);
+    if (r.inside) r.wantDistance = Math.min(r.wantDistance, INTERIOR.maxCamera);
+    const forced = altitudeDistance(p.y, solid.skyline, solid.ceiling, lim);
     const goal = clamp(Math.max(r.wantDistance, forced), lim.minDistance, lim.maxDistance);
     r.distance *= Math.pow(goal / r.distance, 1 - Math.exp(-dt * (r.intro ? 1.3 : 6)));
     if (r.intro && Math.abs(Math.log(goal / r.distance)) < 0.03) r.intro = false;
@@ -397,7 +448,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
     const street = 1 - smoothstep(0.35, 0.5, pose.level);
     let allowed = r.distance;
     if (street > 0) {
-      const hit = raycast(colliders, tx, ty, tz, dx, dy, dz, r.distance);
+      const hit = raycast(solid, tx, ty, tz, dx, dy, dz, r.distance);
       if (hit) allowed = Math.max(0.6, hit.distance - 0.4);
       if (dy < 0) allowed = Math.min(allowed, Math.max(0.6, (ty - 0.3) / -dy));
       allowed = r.distance + (allowed - r.distance) * street;
@@ -438,9 +489,17 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (mapView && document.pointerLockElement) document.exitPointerLock();
     }
     if (game.locked && r.frame % 3 === 0) game.hover(aimRef.current(900));
-    // What the player is next to: lights go on, and its streams can be ridden.
     r.sinceNearCheck += dt;
-    if (!r.flight && !r.intro && r.sinceNearCheck > 0.15) {
+    if (r.inside) {
+      // Indoors: the terminal the player stands at is read; the doorway leads out.
+      if (r.sinceNearCheck > 0.1) {
+        r.sinceNearCheck = 0;
+        const { plan } = r.inside;
+        game.atTerminal(terminalNear(plan, p.x, p.y, p.z)?.node.id ?? null);
+        if (inDoorway(plan, p.x, p.y, p.z)) game.leave();
+      }
+    } else if (!r.flight && !r.intro && r.sinceNearCheck > 0.15) {
+      // What the player is next to: lights go on, and its streams can be ridden.
       r.sinceNearCheck = 0;
       const near = buildingsNear(colliders, p.x, p.y, p.z, VISIT_RANGE);
       if (near.ids.length > 0) game.visit(near.ids);
@@ -452,7 +511,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       );
     }
     r.sinceDistrictCheck += dt;
-    if (r.sinceDistrictCheck > 0.2) {
+    if (r.sinceDistrictCheck > 0.2 && !r.inside) {
       r.sinceDistrictCheck = 0;
       const districtId = districtAt(world, p.x, p.z);
       if (districtId) game.enterDistrict(districtId);
