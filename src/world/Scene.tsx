@@ -10,6 +10,7 @@ import { Effects } from "./Effects";
 import { LabelTracker } from "./Labels";
 import { SKY } from "./palette";
 import { Beacons, Sky } from "./Sky";
+import { PingRing, Streams } from "./Streams";
 import { Streets } from "./Streets";
 
 function SelectedWaypoint({ world }: { world: LoadedWorld }) {
@@ -41,6 +42,8 @@ export function Scene({ world }: { world: LoadedWorld }) {
       <Streets world={world} />
       <City world={world} />
       <Beacons world={world} />
+      <PingRing world={world} />
+      <Streams world={world} />
       <Character />
       <SelectedWaypoint world={world} />
       <LabelTracker world={world} />

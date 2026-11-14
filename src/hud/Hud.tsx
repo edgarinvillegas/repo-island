@@ -5,6 +5,7 @@ import { useGame, type LoadedWorld } from "../game/store";
 import { CAMERA } from "../player/camera";
 import { DistrictLabels } from "../world/Labels";
 import { neonColor } from "../world/palette";
+import { PING, pingFrom } from "../world/streamNet";
 import { InfoPanel } from "./InfoPanel";
 import { Radar } from "./Radar";
 import { Search } from "./Search";
@@ -94,11 +95,76 @@ function Crosshair({ locked }: { locked: boolean }) {
   );
 }
 
+/** Offers the stream the player is facing, and names the one being ridden. */
+function RidePrompt({ world }: { world: LoadedWorld }) {
+  const offered = useGame((s) => s.rideStream);
+  const riding = useGame((s) => s.ridingStream);
+  const stream = world.streams.list[riding ?? offered ?? -1];
+  if (!stream) return null;
+  const target = world.model.buildings.get(stream.link.target)!;
+  return (
+    <p className="ride-prompt" role="status" style={{ "--neon": stream.color } as React.CSSProperties}>
+      {riding === null ? (
+        <>
+          <kbd>T</kbd> Ride the <b>{stream.type}</b> stream to <strong>{target.node.name}</strong>
+        </>
+      ) : (
+        <>
+          Riding the <b>{stream.type}</b> stream to <strong>{target.node.name}</strong>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** Says what a sonar ping found, for as long as the connections stay lit. */
+function PingCard({ world }: { world: LoadedWorld }) {
+  const ping = useGame((s) => s.ping);
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (!ping) return;
+    setShown(ping.seq);
+    const timer = setTimeout(() => setShown(null), PING.hold * 1000);
+    return () => clearTimeout(timer);
+  }, [ping]);
+
+  if (!ping || shown !== ping.seq) return null;
+  const result = pingFrom(world.streams, world.layout, ping.buildingId);
+  const building = world.model.buildings.get(ping.buildingId);
+  if (!result || !building) return null;
+  return (
+    <aside key={ping.seq} className="ping-card" role="status">
+      <p className="kicker">Sonar ping</p>
+      <h2>{building.node.name}</h2>
+      {result.streams.length === 0 ? (
+        <p className="muted">No connections to other buildings.</p>
+      ) : (
+        <>
+          <p>
+            Uses {result.outgoing} · used by {result.incoming}
+          </p>
+          <ul>
+            {result.types.map((entry) => (
+              <li key={entry.type} style={{ "--neon": entry.color } as React.CSSProperties}>
+                <i aria-hidden="true" />
+                {entry.type}
+                <span>{entry.out + entry.in}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </aside>
+  );
+}
+
 export function Hud({ world }: { world: LoadedWorld }) {
   const zoomTo = useGame((s) => s.zoomTo);
   const closeWorld = useGame((s) => s.closeWorld);
   const mapView = useGame((s) => s.mapView);
   const locked = useGame((s) => s.locked);
+  const lit = useGame((s) => s.visited.size);
+  const resetProgress = useGame((s) => s.resetProgress);
   const { model } = world;
 
   useEffect(() => {
@@ -128,11 +194,20 @@ export function Hud({ world }: { world: LoadedWorld }) {
             {model.districts.length} districts · {model.buildings.size} buildings · {model.links.length}{" "}
             connections
           </span>
+          <span className="progress" title="Buildings you have been to. Their lights stay on.">
+            <i style={{ width: `${(100 * lit) / Math.max(1, model.buildings.size)}%` }} />
+            <em>
+              {lit} of {model.buildings.size} lit
+            </em>
+          </span>
         </div>
         <Search world={world} />
         <nav>
           <button type="button" onClick={() => zoomTo(mapView ? CAMERA.streetDistance : Infinity)}>
             {mapView ? "Street" : "Satellite"}
+          </button>
+          <button type="button" disabled={lit === 0} title="Forget every visit: the city goes dark again" onClick={resetProgress}>
+            Lights out
           </button>
           <button type="button" onClick={closeWorld}>
             Worlds
@@ -141,6 +216,8 @@ export function Hud({ world }: { world: LoadedWorld }) {
       </header>
 
       <DistrictPopup world={world} />
+      <PingCard world={world} />
+      {!mapView && <RidePrompt world={world} />}
       <InfoPanel world={world} />
       <Radar world={world} />
       <Tooltip world={world} />
@@ -149,13 +226,13 @@ export function Hud({ world }: { world: LoadedWorld }) {
         {mapView ? (
           <>
             <b>Map</b> Drag: move · Right-drag: rotate · Click a building: inspect · Double-click or a
-            district name: dive there · Scroll or M: back down
+            district name: dive there · <b>R</b> ping the picked building · Scroll or M: back down
           </>
         ) : (
           <>
             <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump, again to double jump, hold for
             jetpack · release to glide · <b>C</b> drop fast in the air · <b>{locked ? "Click" : "F"}</b>{" "}
-            inspect the building under the dot ·{" "}
+            inspect the building under the dot · <b>R</b> sonar ping · <b>T</b> ride a stream ·{" "}
             <b>Scroll</b> zoom to satellite · {locked ? "Esc: free the mouse" : "Click: mouse look"}
           </>
         )}

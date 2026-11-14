@@ -59,7 +59,8 @@ export function Character() {
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.1);
     const a = anim.current;
-    const mode = live.mode;
+    // Riding a stream looks like any other scripted flight.
+    const mode = live.mode === "ride" ? "travel" : live.mode;
     const grounded = mode === "ground";
     root.current!.position.set(live.x, live.y, live.z);
     root.current!.rotation.y = live.facing;

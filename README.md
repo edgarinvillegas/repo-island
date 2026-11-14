@@ -8,7 +8,17 @@ A browser game that turns any [understand-anything](https://github.com/Lum1104/U
 
 ## Status
 
-Milestone 3 of 5: the player. You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it. Living data traffic between buildings arrives in milestone 4.
+Milestone 4 of 5: the living city. You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it.
+
+The city now runs the project:
+
+- **Lights.** Every building starts as a dark silhouette. Coming within a few metres of one switches its lights on for good, so the map shows how much of the project you have been to. Progress is saved in the browser, one save per world; "Lights out" in the top bar clears it.
+- **Data traffic.** Each import, call or other link between two files is an arc from roof to roof, with light pulses travelling from the file that uses to the file that is used. The colour is the kind of link.
+- **Sonar ping.** A ring spreads from a building and everything connected to it flares up, with the arcs lit for 12 seconds and a summary of the link types.
+- **Stream riding.** At a building, its outgoing streams show in the sky. Face one and ride it to the building it leads to.
+- **Landmarks.** The buildings most of the project depends on carry a mast with a blinking light and stay faintly visible while dark.
+
+Building interiors and the guided tour arrive in milestone 5.
 
 ## Controls
 
@@ -20,12 +30,15 @@ On foot and in the air:
 - Click: capture the mouse to look around (Esc frees it). Or drag to look, Q/E to turn.
 - Click with the mouse captured, or F at any time: inspect the building under the dot in the centre of the screen.
 - G: fly to the inspected building. `/`: search files, functions and districts, Enter to fly there.
+- R: sonar ping from the building under the dot (or the one you are standing at).
+- T: ride the stream named at the bottom of the screen. It is the outgoing stream closest to where you are looking; turn to choose another.
 - Scroll or pinch: zoom from the street out to the satellite map. M: jump between the two.
 
 On the map (zoomed far out, or flying at the ceiling):
 
 - Drag: move the map. Right-drag or Shift-drag: rotate.
-- Click a building: details panel. Double-click it, or click a district name: dive there.
+- Click a building: details panel and its connections. Double-click it, or click a district name: dive there.
+- R: sonar ping from the picked building.
 
 Anywhere: Esc closes the details panel. Drop a `knowledge-graph.json` file on the page to open it as a world.
 
@@ -53,7 +66,8 @@ The path may be a project folder, an understand-anything output folder (`.ua`, `
 - `server/worlds.ts`: resolves where each world's graph lives (served at `/api/worlds`).
 - `src/graph/`: graph contract, tolerant loader, city model (districts, blocks, buildings, rooms, links).
 - `src/world/`: deterministic treemap layout, building shapes, and the 3D scene (instanced city, ground, sky, district labels, post-processing).
+- `src/world/streamNet.ts`: the data streams as pure functions (arcs, link colours, which stream to ride, what a ping reaches); `Streams.tsx` draws them.
 - `src/player/`: movement and collisions (`physics.ts`), camera maths (`camera.ts`), the rig that runs both each frame, and the character model.
 - `src/hud/`: world picker, top bar, search, radar, district popup, building info panel.
 - `src/game/`: shared UI state, search, event bus, browser save data, quest type definitions for the later game phase.
-- `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large), including movement, collisions, camera and search.
+- `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large), including movement, collisions, camera, search, streams and sonar.

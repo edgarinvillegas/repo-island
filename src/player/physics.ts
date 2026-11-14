@@ -4,6 +4,9 @@
 import type { Complexity } from "../graph/types";
 import { buildingParts } from "../world/buildings";
 import { LAYOUT, type Rect, type WorldLayout } from "../world/layout";
+import type { Point3 } from "../world/streamNet";
+
+export type { Point3 };
 
 /** A solid box standing on the ground, from y = 0 up to `top`. */
 export interface Column {
@@ -104,6 +107,40 @@ export function groundAt(c: Colliders, x: number, z: number, r: number, maxTop =
   return ground;
 }
 
+export interface Nearby {
+  /** Buildings within range, each once. */
+  ids: string[];
+  closest: string | null;
+  /** Horizontal distance to the closest one's footprint; 0 on or over its roof. */
+  distance: number;
+}
+
+/**
+ * Buildings the point is close to: within `range` of the footprint and not
+ * more than `range` above the roof, so flying high overhead does not count.
+ */
+export function buildingsNear(c: Colliders, x: number, y: number, z: number, range: number): Nearby {
+  const found = new Map<string, number>();
+  eachColumn(c, x - range, x + range, z - range, z + range, (col) => {
+    if (y > col.top + range) return;
+    const dx = Math.max(col.minX - x, 0, x - col.maxX);
+    const dz = Math.max(col.minZ - z, 0, z - col.maxZ);
+    const distance = Math.hypot(dx, dz);
+    if (distance > range) return;
+    const known = found.get(col.buildingId);
+    if (known === undefined || distance < known) found.set(col.buildingId, distance);
+  });
+  let closest: string | null = null;
+  let best = Infinity;
+  for (const [id, distance] of found) {
+    if (distance < best || (distance === best && closest !== null && id < closest)) {
+      best = distance;
+      closest = id;
+    }
+  }
+  return { ids: [...found.keys()], closest, distance: best };
+}
+
 export interface RayHit {
   distance: number;
   buildingId: string;
@@ -147,7 +184,7 @@ export function raycast(
   return hit === null ? null : { distance: best, buildingId: hit };
 }
 
-export type MoveMode = "ground" | "air" | "jet" | "glide" | "dive" | "travel";
+export type MoveMode = "ground" | "air" | "jet" | "glide" | "dive" | "travel" | "ride";
 
 export interface PlayerState {
   /** Position of the feet. */
@@ -427,12 +464,6 @@ export function stepPlayer(p: PlayerState, input: PlayerInput, dt: number, c: Co
   p.above = p.y - groundAt(c, p.x, p.z, r, p.y + MOVE.step);
   if (p.grounded) p.mode = "ground";
   return p;
-}
-
-export interface Point3 {
-  x: number;
-  y: number;
-  z: number;
 }
 
 /** Seconds a scripted flight between two points takes. */

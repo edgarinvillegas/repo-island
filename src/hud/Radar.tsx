@@ -17,6 +17,7 @@ const MODE_LABEL: Record<MoveMode, string> = {
   glide: "Gliding",
   dive: "Diving",
   travel: "Flying in",
+  ride: "On a stream",
 };
 
 interface Atlas {
@@ -28,20 +29,29 @@ interface Atlas {
   d: number;
 }
 
-/** Paints the whole island once; the radar then shows a moving window of it. */
-function paintAtlas(world: LoadedWorld): Atlas {
-  const { bounds, districts, lots } = world.layout;
+function createAtlas(world: LoadedWorld): Atlas {
+  const { bounds } = world.layout;
   const edge = LAYOUT.avenue;
-  const x = bounds.x - edge;
-  const z = bounds.z - edge;
   const w = bounds.w + 2 * edge;
   const d = bounds.d + 2 * edge;
   const scale = Math.min(3, 1600 / Math.max(w, d));
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(w * scale);
   canvas.height = Math.ceil(d * scale);
+  return { canvas, x: bounds.x - edge, z: bounds.z - edge, w, d };
+}
+
+/**
+ * Paints the whole island; the radar then shows a moving window of it.
+ * Repainted when a building is visited: lit buildings are bright, the rest dim.
+ */
+function paintAtlas(atlas: Atlas, world: LoadedWorld, visited: ReadonlySet<string>): void {
+  const { districts, lots } = world.layout;
+  const { canvas, x, z, w, d } = atlas;
+  const scale = canvas.width / w;
   const ctx = canvas.getContext("2d")!;
-  ctx.scale(scale, scale);
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.globalAlpha = 1;
   ctx.translate(-x, -z);
   ctx.fillStyle = "#0a0d1f";
   ctx.fillRect(x, z, w, d);
@@ -58,11 +68,11 @@ function paintAtlas(world: LoadedWorld): Atlas {
     }
   }
   for (const lot of lots.values()) {
-    ctx.globalAlpha = lot.landmark ? 1 : 0.6;
+    const lit = visited.has(lot.buildingId);
+    ctx.globalAlpha = lit ? 1 : lot.landmark ? 0.5 : 0.22;
     ctx.fillStyle = lot.landmark ? "#ffffff" : color.get(lot.districtId)!;
     ctx.fillRect(lot.x, lot.z, lot.w, lot.d);
   }
-  return { canvas, x, z, w, d };
 }
 
 export function Radar({ world }: { world: LoadedWorld }) {
@@ -70,7 +80,9 @@ export function Radar({ world }: { world: LoadedWorld }) {
   const altitudeRef = useRef<HTMLElement>(null);
   const speedRef = useRef<HTMLElement>(null);
   const modeRef = useRef<HTMLElement>(null);
-  const atlas = useMemo(() => paintAtlas(world), [world]);
+  const atlas = useMemo(() => createAtlas(world), [world]);
+  const visited = useGame((s) => s.visited);
+  useEffect(() => paintAtlas(atlas, world, visited), [atlas, world, visited]);
   const names = useMemo(
     () =>
       world.layout.districts.map((d) => ({

@@ -4,8 +4,10 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import type { PerspectiveCamera } from "three";
+import { bus } from "../game/events";
 import { useGame, type LoadedWorld, type TravelRequest } from "../game/store";
 import { sharedUniforms } from "../world/shared";
+import { pickStream, rideDuration, ridePoint } from "../world/streamNet";
 import {
   altitudeDistance,
   CAMERA,
@@ -21,6 +23,7 @@ import {
 import { live } from "./live";
 import {
   buildColliders,
+  buildingsNear,
   groundAt,
   MOVE,
   raycast,
@@ -34,12 +37,19 @@ import {
   type Point3,
 } from "./physics";
 
+/** A scripted move: a dive to a place, or a ride along a data stream. */
 interface Flight {
-  from: Point3;
-  to: Point3;
+  /** Position at progress `s`, 0 to 1. */
+  point: (s: number) => Point3;
   duration: number;
   elapsed: number;
+  mode: "travel" | "ride";
 }
+
+/** Coming this close to a building switches its lights on. */
+const VISIT_RANGE = 14;
+/** Within this distance the player counts as being at the building. */
+const AT_RANGE = 5;
 
 interface Rig {
   world: LoadedWorld;
@@ -59,6 +69,7 @@ interface Rig {
   /** The slow opening descent from orbit is still running. */
   intro: boolean;
   sinceDistrictCheck: number;
+  sinceNearCheck: number;
   frame: number;
 }
 
@@ -83,6 +94,7 @@ function createRig(world: LoadedWorld, colliders: Colliders, limits: ViewLimits)
     panZ: 0,
     intro: true,
     sinceDistrictCheck: 1,
+    sinceNearCheck: 1,
     frame: 0,
   };
 }
@@ -219,6 +231,15 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (e.code === "KeyF") inspect();
       if (e.code === "KeyG" && game.selectedId) game.goToBuilding(game.selectedId);
       if (e.code === "KeyM") game.zoomTo(game.mapView ? CAMERA.streetDistance : Infinity);
+      if (e.code === "KeyT" && !game.mapView) game.rideNow();
+      if (e.code === "KeyR") {
+        // On the map the picked building pings; on the street, the one in view.
+        const target = game.mapView
+          ? (game.selectedId ?? aim(4000))
+          : (aim(900) ?? game.atBuildingId ?? game.selectedId);
+        if (target) game.pingFrom(target);
+        else game.missAim();
+      }
     };
     const onKeyUp = (e: KeyboardEvent) => keys.current.delete(e.code);
     const onBlur = () => keys.current.clear();
@@ -257,7 +278,12 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       const z = clamp(request.z, b.z, b.z + b.d);
       const from = { x: r.player.x, y: r.player.y, z: r.player.z };
       const to = { x, y: groundAt(colliders, x, z, MOVE.radius), z };
-      r.flight = { from, to, duration: travelDuration(from, to), elapsed: 0 };
+      r.flight = {
+        point: (s) => travelPoint(from, to, s, colliders.skyline),
+        duration: travelDuration(from, to),
+        elapsed: 0,
+        mode: "travel",
+      };
       r.wantDistance = Math.min(r.wantDistance, CAMERA.streetDistance * 1.5);
       r.intro = false;
       if (request.lookX !== undefined && request.lookZ !== undefined) {
@@ -265,16 +291,30 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
         r.pitch = CAMERA.defaultPitch;
       }
     };
+    const startRide = (index: number) => {
+      const r = rigRef.current!;
+      const stream = world.streams.list[index];
+      if (!stream || r.flight) return;
+      const from = { x: r.player.x, y: r.player.y, z: r.player.z };
+      r.flight = { point: (s) => ridePoint(stream, from, s), duration: rideDuration(stream), elapsed: 0, mode: "ride" };
+      // Look along the stream, a little from above, to watch the city pass.
+      r.yawGoal = yawToward(stream.from.x, stream.from.z, stream.to.x, stream.to.z);
+      r.pitch = 0.3;
+      r.intro = false;
+      useGame.setState({ ridingStream: index, rideStream: null });
+      bus.emit("rode-stream", { sourceId: stream.link.source, targetId: stream.link.target, type: stream.type });
+    };
     return useGame.subscribe((state, previous) => {
       const r = rigRef.current!;
       if (state.travel && state.travel !== previous.travel) startFlight(state.travel);
+      if (state.ride && state.ride !== previous.ride) startRide(state.ride.stream);
       if (state.zoom && state.zoom !== previous.zoom) {
         const lim = limitsRef.current;
         r.wantDistance = clamp(state.zoom.distance, lim.minDistance, lim.maxDistance);
         r.intro = false;
       }
     });
-  }, [colliders]);
+  }, [colliders, world]);
 
   const input = useRef<PlayerInput>({ moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false });
 
@@ -307,7 +347,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       const f = r.flight;
       f.elapsed += dt;
       const before = { x: p.x, y: p.y, z: p.z };
-      const at = travelPoint(f.from, f.to, f.elapsed / f.duration, colliders.skyline);
+      const at = f.point(f.elapsed / f.duration);
       p.x = at.x;
       p.y = at.y;
       p.z = at.z;
@@ -315,13 +355,15 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       p.vy = (at.y - before.y) / Math.max(dt, 1e-4);
       p.vz = (at.z - before.z) / Math.max(dt, 1e-4);
       if (Math.hypot(p.vx, p.vz) > 1) p.facing = Math.atan2(p.vx, p.vz);
-      p.mode = "travel";
+      p.mode = f.mode;
       p.grounded = false;
       p.above = p.y - groundAt(colliders, p.x, p.z, MOVE.radius, p.y + MOVE.step);
       if (f.elapsed >= f.duration) {
         r.flight = null;
         p.vx = p.vy = p.vz = 0;
         p.airTime = 0;
+        r.sinceNearCheck = 1;
+        if (f.mode === "ride") useGame.setState({ ridingStream: null });
       }
     } else {
       const direction = moveDirection(right, forward, r.yaw);
@@ -396,6 +438,19 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (mapView && document.pointerLockElement) document.exitPointerLock();
     }
     if (game.locked && r.frame % 3 === 0) game.hover(aimRef.current(900));
+    // What the player is next to: lights go on, and its streams can be ridden.
+    r.sinceNearCheck += dt;
+    if (!r.flight && !r.intro && r.sinceNearCheck > 0.15) {
+      r.sinceNearCheck = 0;
+      const near = buildingsNear(colliders, p.x, p.y, p.z, VISIT_RANGE);
+      if (near.ids.length > 0) game.visit(near.ids);
+      const at = near.distance <= AT_RANGE ? near.closest : null;
+      game.arriveAt(at);
+      const outgoing = at ? world.streams.out.get(at) : undefined;
+      game.setRideStream(
+        outgoing ? pickStream(world.streams.list, outgoing, p.x, p.z, -Math.sin(r.yaw), -Math.cos(r.yaw)) : null,
+      );
+    }
     r.sinceDistrictCheck += dt;
     if (r.sinceDistrictCheck > 0.2) {
       r.sinceDistrictCheck = 0;

@@ -742,3 +742,169 @@ kbd {
     display: none;
   }
 }
+
+/* Progress: how much of the city is lit */
+
+.top-bar .title .progress {
+  position: relative;
+  display: block;
+  height: 14px;
+  margin-top: 5px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 4px;
+}
+
+.top-bar .title .progress i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 2px;
+  background: var(--cyan);
+  box-shadow: 0 0 10px var(--cyan);
+  opacity: 0.55;
+  transition: width 0.4s ease;
+}
+
+.top-bar .title .progress em {
+  position: relative;
+  display: block;
+  padding: 0 6px;
+  font: 10px/14px ui-monospace, Menlo, monospace;
+  font-style: normal;
+  color: #fff;
+}
+
+.top-bar nav button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.info-panel .go + .go {
+  margin-left: 8px;
+}
+
+/* Stream riding prompt */
+
+.ride-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  margin: 0;
+  padding: 6px 14px;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 480px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--neon);
+  border-radius: 8px;
+  box-shadow: 0 0 18px -6px var(--neon);
+  pointer-events: none;
+}
+
+.ride-prompt b {
+  color: var(--neon);
+}
+
+.ride-prompt strong {
+  color: #fff;
+}
+
+.ride-prompt kbd {
+  margin-right: 6px;
+  padding: 1px 6px;
+  font: 12px ui-monospace, Menlo, monospace;
+  color: #05060d;
+  background: var(--neon);
+  border-radius: 4px;
+}
+
+/* Sonar ping summary */
+
+.ping-card {
+  position: absolute;
+  top: 96px;
+  left: 12px;
+  width: 250px;
+  padding: 10px 14px 12px;
+  pointer-events: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--cyan);
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+  animation: ping-card 12s ease both;
+}
+
+.ping-card .kicker {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.ping-card h2 {
+  margin: 2px 0 4px;
+  font-size: 16px;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.ping-card p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.ping-card ul {
+  display: grid;
+  gap: 3px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.ping-card li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ping-card li i {
+  width: 14px;
+  height: 3px;
+  background: var(--neon);
+  border-radius: 2px;
+  box-shadow: 0 0 8px var(--neon);
+}
+
+.ping-card li span {
+  margin-left: auto;
+  font: 12px ui-monospace, Menlo, monospace;
+  color: var(--muted);
+}
+
+@keyframes ping-card {
+  0% {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  3%,
+  92% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ping-card {
+    animation: none;
+  }
+}

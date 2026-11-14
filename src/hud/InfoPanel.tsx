@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { Link } from "../graph/model";
 import { useGame, type LoadedWorld } from "../game/store";
 import { neonColor } from "../world/palette";
+import { dominantType, edgeColor } from "../world/streamNet";
 
 const MAX_ROOMS = 14;
 const MAX_LINKS = 12;
@@ -14,6 +15,8 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
   const selectedId = useGame((s) => s.selectedId);
   const select = useGame((s) => s.select);
   const goToBuilding = useGame((s) => s.goToBuilding);
+  const pingFrom = useGame((s) => s.pingFrom);
+  const visited = useGame((s) => (selectedId ? s.visited.has(selectedId) : false));
   const { model, layout } = world;
   const building = selectedId ? model.buildings.get(selectedId) : undefined;
 
@@ -44,7 +47,7 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
               <li key={other.id}>
                 <button type="button" onClick={() => select(other.id)}>
                   {other.node.name}
-                  <small>{typesOf(link)}</small>
+                  <small style={{ color: edgeColor(dominantType(link)) }}>{typesOf(link)}</small>
                 </button>
               </li>
             );
@@ -72,6 +75,9 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
         <button type="button" className="go" onClick={() => goToBuilding(building.id)}>
           Fly there <kbd>G</kbd>
         </button>
+        <button type="button" className="go" onClick={() => pingFrom(building.id)}>
+          Ping <kbd>R</kbd>
+        </button>
       </header>
 
       <dl className="facts">
@@ -89,6 +95,10 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
             <dd>{building.lines}</dd>
           </div>
         )}
+        <div>
+          <dt>Visited</dt>
+          <dd>{visited ? "Yes, lights on" : "Not yet"}</dd>
+        </div>
         <div>
           <dt>Used by / uses</dt>
           <dd>
