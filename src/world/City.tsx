@@ -1,0 +1,197 @@
+// Every building in one instanced draw call. A custom shader paints lit
+// windows, neon roof trims and the hover/selection glow.
+import type { ThreeEvent } from "@react-three/fiber";
+import { useEffect, useMemo } from "react";
+import * as THREE from "three";
+import { useGame, type LoadedWorld } from "../game/store";
+import { buildingParts } from "./buildings";
+import { neonColor } from "./palette";
+import { FOG_PARS, HASH, OUTPUT, sharedUniforms } from "./shared";
+
+const vertexShader = /* glsl */ `
+  attribute vec3 aColor;
+  /** x: seed 0..1, y: building index, z: 1 for landmarks, w: height / tallest. */
+  attribute vec4 aInfo;
+  uniform float uSelected;
+  uniform float uHovered;
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+  varying vec3 vLocal;
+  varying vec3 vSize;
+  varying vec3 vColor;
+  varying vec4 vInfo;
+  varying float vSelected;
+  varying float vHovered;
+
+  void main() {
+    vSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    vLocal = position * vSize;
+    vNormal = normal;
+    vColor = aColor;
+    vInfo = aInfo;
+    vSelected = step(abs(aInfo.y - uSelected), 0.5);
+    vHovered = step(abs(aInfo.y - uHovered), 0.5);
+    vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    vWorld = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const fragmentShader = /* glsl */ `
+  uniform float uTime;
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+  varying vec3 vLocal;
+  varying vec3 vSize;
+  varying vec3 vColor;
+  varying vec4 vInfo;
+  varying float vSelected;
+  varying float vHovered;
+  ${FOG_PARS}
+  ${HASH}
+
+  void main() {
+    float seed = vInfo.x;
+    float landmark = vInfo.z;
+    vec3 trim = mix(vColor, vec3(1.0, 0.95, 0.8), landmark * 0.6);
+    vec3 body = mix(vec3(0.012, 0.016, 0.03), vColor * 0.05, 0.6);
+    vec3 color;
+
+    if (vNormal.y > 0.5) {
+      // Roof: taller buildings get a brighter fill, so height reads from orbit.
+      vec2 halfSize = vSize.xz * 0.5;
+      float edge = min(halfSize.x - abs(vLocal.x), halfSize.y - abs(vLocal.z));
+      float aa = fwidth(edge);
+      float rimWidth = 0.7 + landmark * 0.6;
+      float rim = 1.0 - smoothstep(rimWidth, rimWidth + aa * 1.5 + 0.05, edge);
+      float fill = 0.1 + 0.55 * vInfo.w + landmark * 0.25;
+      color = body * 2.0 + vColor * fill * 0.6 + trim * rim * (1.6 + landmark);
+    } else if (vNormal.y < -0.5) {
+      color = body;
+    } else {
+      // Walls: a grid of windows, some lit, fading to an average glow far away.
+      bool alongZ = abs(vNormal.x) > 0.5;
+      float u = alongZ ? vLocal.z : vLocal.x;
+      float width = alongZ ? vSize.z : vSize.x;
+      float columns = max(1.0, floor(width / 2.8));
+      vec2 grid = vec2((u / width + 0.5) * columns, vWorld.y / 3.4);
+      vec2 cell = floor(grid);
+      vec2 f = fract(grid);
+      float face = alongZ ? 17.0 : 53.0;
+      float random = hash21(cell + seed * 97.0 + face);
+      float litShare = mix(0.22, 0.6, hash21(vec2(seed * 31.0, face)));
+      float lit = step(1.0 - litShare, random);
+      float pane = smoothstep(0.1, 0.2, f.x) * smoothstep(0.9, 0.8, f.x)
+                 * smoothstep(0.22, 0.32, f.y) * smoothstep(0.86, 0.76, f.y);
+      float detail = max(fwidth(grid.x), fwidth(grid.y));
+      float windows = mix(lit * pane, litShare * 0.4, smoothstep(0.3, 1.1, detail));
+      vec3 glass = mix(vec3(1.0, 0.8, 0.5), vColor, 0.25 + 0.6 * hash21(cell.yx + seed * 13.0));
+      float brightness = 0.5 + 1.5 * hash21(cell + 3.1 + seed);
+
+      float shade = alongZ ? 1.0 : 0.6;
+      color = body * (0.6 + shade) + glass * windows * brightness;
+      // Neon band under each roof edge and a glow where the building meets the street.
+      float band = smoothstep(vSize.y - 1.4, vSize.y - 1.0, vLocal.y);
+      color += trim * band * (1.8 + landmark);
+      color += vColor * 0.35 * exp(-vWorld.y * 0.22);
+    }
+
+    color += vColor * 0.3 * vHovered + vec3(0.05) * vHovered;
+    float pulse = 0.75 + 0.25 * sin(uTime * 4.0);
+    color = mix(color, vec3(1.0) * pulse + vColor * 0.6, vSelected * 0.4);
+
+    gl_FragColor = vec4(applyFog(color, vWorld), 1.0);
+    ${OUTPUT}
+  }
+`;
+
+interface CityMesh {
+  mesh: THREE.InstancedMesh;
+  material: THREE.ShaderMaterial;
+  /** Instance index to building id. */
+  owner: string[];
+  /** Building id to the index the shader compares against. */
+  indexOf: Map<string, number>;
+}
+
+function buildCity(world: LoadedWorld): CityMesh {
+  const { model, layout } = world;
+  const districtColor = new Map(
+    layout.districts.map((d) => [d.id, new THREE.Color(neonColor(d.colorIndex))]),
+  );
+  const indexOf = new Map<string, number>();
+  const owner: string[] = [];
+  const colors: number[] = [];
+  const info: number[] = [];
+  const matrices: THREE.Matrix4[] = [];
+  const matrix = new THREE.Matrix4();
+
+  for (const lot of layout.lots.values()) {
+    const building = model.buildings.get(lot.buildingId)!;
+    const index = indexOf.size;
+    indexOf.set(lot.buildingId, index);
+    const color = districtColor.get(lot.districtId)!;
+    for (const part of buildingParts(lot, building.complexity)) {
+      matrix.makeScale(part.w, part.h, part.d).setPosition(part.cx, part.y, part.cz);
+      matrices.push(matrix.clone());
+      owner.push(lot.buildingId);
+      colors.push(color.r, color.g, color.b);
+      info.push(lot.seed, index, lot.landmark ? 1 : 0, lot.h / layout.maxHeight);
+    }
+  }
+
+  // Unit box standing on the ground plane.
+  const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  geometry.setAttribute("aColor", new THREE.InstancedBufferAttribute(new Float32Array(colors), 3));
+  geometry.setAttribute("aInfo", new THREE.InstancedBufferAttribute(new Float32Array(info), 4));
+  const material = new THREE.ShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    uniforms: { ...sharedUniforms, uSelected: { value: -1 }, uHovered: { value: -1 } },
+  });
+  const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+  matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  mesh.computeBoundingBox();
+  return { mesh, material, owner, indexOf };
+}
+
+export function City({ world }: { world: LoadedWorld }) {
+  const city = useMemo(() => buildCity(world), [world]);
+  const selectedId = useGame((s) => s.selectedId);
+  const hoveredId = useGame((s) => s.hoveredId);
+
+  useEffect(
+    () => () => {
+      city.mesh.geometry.dispose();
+      city.material.dispose();
+      city.mesh.dispose();
+    },
+    [city],
+  );
+  useEffect(() => {
+    city.material.uniforms.uSelected.value = selectedId ? (city.indexOf.get(selectedId) ?? -1) : -1;
+    city.material.uniforms.uHovered.value = hoveredId ? (city.indexOf.get(hoveredId) ?? -1) : -1;
+  }, [city, selectedId, hoveredId]);
+
+  const ownerOf = (event: ThreeEvent<MouseEvent>) =>
+    event.instanceId === undefined ? null : (city.owner[event.instanceId] ?? null);
+
+  return (
+    <primitive
+      object={city.mesh}
+      onPointerMove={(event: ThreeEvent<PointerEvent>) => {
+        event.stopPropagation();
+        useGame.getState().hover(ownerOf(event));
+      }}
+      onPointerOut={() => useGame.getState().hover(null)}
+      onClick={(event: ThreeEvent<MouseEvent>) => {
+        // A drag that ends on a building is a camera move, not a pick.
+        if (event.delta > 5) return;
+        event.stopPropagation();
+        useGame.getState().select(ownerOf(event));
+      }}
+    />
+  );
+}

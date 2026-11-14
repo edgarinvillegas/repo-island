@@ -8,7 +8,14 @@ A browser game that turns any [understand-anything](https://github.com/Lum1104/U
 
 ## Status
 
-Milestone 1 of 5: data pipeline only (world registry, tolerant graph loader, city model, deterministic layout, save system). The page currently prints the generated city's numbers; the 3D scene arrives in milestone 2.
+Milestone 2 of 5: the city seen from above. Pick a world, then fly over its neon city from satellite height down to the blocks, and click any building to read what the file does and what it connects to. Walking the streets arrives in milestone 3.
+
+## Controls
+
+- Drag: move. Right-drag, Shift-drag or Q/E: rotate. WASD or arrows: move.
+- Scroll or pinch: zoom. Far out the view is a top-down satellite map; closer in it tilts into a bird's-eye view.
+- Click a building: details panel. Click a district name: fly to that district. Esc: close the panel.
+- Drop a `knowledge-graph.json` file on the page to open it as a world.
 
 ## Run
 
@@ -33,6 +40,8 @@ The path may be a project folder, an understand-anything output folder (`.ua`, `
 
 - `server/worlds.ts`: resolves where each world's graph lives (served at `/api/worlds`).
 - `src/graph/`: graph contract, tolerant loader, city model (districts, blocks, buildings, rooms, links).
-- `src/world/layout.ts`: deterministic treemap layout.
-- `src/game/`: event bus, browser save data, quest type definitions for the later game phase.
+- `src/world/`: deterministic treemap layout, building shapes, and the 3D scene (instanced city, ground, sky, district labels, post-processing).
+- `src/player/`: camera maths and the camera rig for the view from above.
+- `src/hud/`: world picker, top bar, building info panel.
+- `src/game/`: shared UI state, event bus, browser save data, quest type definitions for the later game phase.
 - `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large).

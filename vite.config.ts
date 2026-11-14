@@ -1,5 +1,6 @@
 import { createReadStream } from "node:fs";
 import { resolve } from "node:path";
+import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { loadWorlds } from "./server/worlds.ts";
@@ -38,6 +39,6 @@ function worldsApi(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [worldsApi()],
+  plugins: [react(), worldsApi()],
   test: { include: ["tests/**/*.test.ts"] },
 });
