@@ -1,0 +1,126 @@
+// Small hand-made graphs covering the shapes a world must cope with.
+
+const node = (id: string, type: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  type,
+  name: id.split(/[:/]/).pop(),
+  summary: `Summary of ${id}`,
+  tags: [],
+  complexity: "simple",
+  ...extra,
+});
+const edge = (source: string, target: string, type: string, weight = 1) => ({
+  source,
+  target,
+  type,
+  direction: "forward",
+  weight,
+});
+
+/** Codebase graph with layers, nested containment and cross-file calls. */
+export const codebaseGraph = {
+  version: "1.0.0",
+  project: { name: "shop", description: "A shop", languages: ["python"], frameworks: [] },
+  nodes: [
+    node("file:app/api/routes.py", "file", { filePath: "app/api/routes.py", complexity: "moderate" }),
+    node("function:app/api/routes.py:checkout", "function", {
+      filePath: "app/api/routes.py",
+      lineRange: [10, 60],
+    }),
+    node("file:app/services/cart.py", "file", { filePath: "app/services/cart.py", complexity: "complex" }),
+    node("class:app/services/cart.py:Cart", "class", {
+      filePath: "app/services/cart.py",
+      lineRange: [5, 200],
+    }),
+    node("function:app/services/cart.py:Cart.total", "function", {
+      filePath: "app/services/cart.py",
+      lineRange: [20, 40],
+    }),
+    node("file:app/services/pricing.py", "file", { filePath: "app/services/pricing.py" }),
+    node("file:app/db/models.py", "file", { filePath: "app/db/models.py" }),
+    node("document:README.md", "document", { filePath: "README.md" }),
+    node("config:pyproject.toml", "config", { filePath: "pyproject.toml" }),
+  ],
+  edges: [
+    edge("file:app/api/routes.py", "function:app/api/routes.py:checkout", "contains"),
+    edge("file:app/services/cart.py", "class:app/services/cart.py:Cart", "contains"),
+    edge("class:app/services/cart.py:Cart", "function:app/services/cart.py:Cart.total", "contains"),
+    edge("function:app/api/routes.py:checkout", "function:app/services/cart.py:Cart.total", "calls"),
+    edge("file:app/api/routes.py", "file:app/services/cart.py", "imports"),
+    edge("file:app/services/pricing.py", "file:app/services/cart.py", "imports"),
+    edge("file:app/services/cart.py", "file:app/db/models.py", "imports"),
+    edge("document:README.md", "file:app/api/routes.py", "documents"),
+    edge("file:app/api/routes.py", "file:missing.py", "imports"),
+  ],
+  layers: [
+    { id: "layer:api", name: "API", description: "HTTP", nodeIds: ["file:app/api/routes.py"] },
+    {
+      id: "layer:services",
+      name: "Services",
+      description: "Logic",
+      nodeIds: ["file:app/services/cart.py", "file:app/services/pricing.py"],
+    },
+    { id: "layer:data", name: "Data", description: "Storage", nodeIds: ["file:app/db/models.py"] },
+    { id: "layer:empty", name: "Empty", description: "Nothing", nodeIds: ["file:gone.py"] },
+  ],
+  tour: [
+    { order: 2, title: "Cart", description: "The cart", nodeIds: ["file:app/services/cart.py"] },
+    { order: 1, title: "Start", description: "Read me", nodeIds: ["document:README.md", "ghost"] },
+  ],
+};
+
+/** Same nodes and edges, but the analysis produced no layers and no tour. */
+export const noLayersGraph = { ...codebaseGraph, layers: [], tour: [] };
+
+/** Knowledge-base graph: no file paths, no layers. */
+export const knowledgeGraph = {
+  version: "1.0.0",
+  kind: "knowledge",
+  project: { name: "wiki" },
+  nodes: [
+    node("topic:pricing", "topic"),
+    node("article:discounts", "article"),
+    node("article:taxes", "article"),
+    node("claim:vat-applies", "claim"),
+    node("entity:tax-office", "entity"),
+  ],
+  edges: [
+    edge("article:discounts", "topic:pricing", "categorized_under"),
+    edge("article:taxes", "topic:pricing", "categorized_under"),
+    edge("claim:vat-applies", "article:taxes", "cites"),
+  ],
+};
+
+/** The smallest valid graph: a single node and nothing else. */
+export const tinyGraph = { nodes: [{ id: "only" }] };
+
+/** A big synthetic codebase to exercise the layout at scale. */
+export function largeGraph(files = 600) {
+  const nodes = [];
+  const edges = [];
+  const layers = Array.from({ length: 7 }, (_, i) => ({
+    id: `layer:${i}`,
+    name: `Layer ${i}`,
+    description: "",
+    nodeIds: [] as string[],
+  }));
+  for (let i = 0; i < files; i++) {
+    const path = `pkg${i % 23}/sub${i % 5}/file${i}.ts`;
+    const id = `file:${path}`;
+    nodes.push(
+      node(id, "file", {
+        filePath: path,
+        complexity: ["simple", "moderate", "complex"][i % 3],
+      }),
+    );
+    layers[(i * i) % 7].nodeIds.push(id);
+    for (let f = 0; f < i % 9; f++) {
+      const fid = `function:${path}:f${f}`;
+      nodes.push(node(fid, "function", { filePath: path, lineRange: [f * 30 + 1, f * 30 + 25] }));
+      edges.push(edge(id, fid, "contains"));
+    }
+    if (i > 0) edges.push(edge(id, `file:pkg${(i - 1) % 23}/sub${(i - 1) % 5}/file${i - 1}.ts`, "imports"));
+    if (i > 10) edges.push(edge(id, "file:pkg0/sub0/file0.ts", "imports"));
+  }
+  return { project: { name: "large" }, nodes, edges, layers, tour: [] };
+}

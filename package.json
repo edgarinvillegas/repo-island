@@ -1,0 +1,19 @@
+{
+  "name": "ua-game",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A 3D neon code-city game generated from any understand-anything knowledge graph",
+  "scripts": {
+    "dev": "node scripts/start.mjs",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
+}

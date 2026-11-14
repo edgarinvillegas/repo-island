@@ -1,0 +1,5 @@
+{
+  "worlds": [
+    { "name": "landing-page-agent", "path": "../landing-page-agent/.ua" }
+  ]
+}
