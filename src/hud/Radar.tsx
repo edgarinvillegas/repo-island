@@ -1,0 +1,224 @@
+// Radar minimap: the city around the player, turned so that "up" is where the
+// camera looks. Shows district names, the waypoint and flight instruments.
+import { useEffect, useMemo, useRef } from "react";
+import { useGame, type LoadedWorld } from "../game/store";
+import { live } from "../player/live";
+import type { MoveMode } from "../player/physics";
+import { LAYOUT } from "../world/layout";
+import { neonColor } from "../world/palette";
+
+const SIZE = 196;
+const RADIUS = SIZE / 2;
+
+const MODE_LABEL: Record<MoveMode, string> = {
+  ground: "On foot",
+  air: "Airborne",
+  jet: "Jetpack",
+  glide: "Gliding",
+  dive: "Diving",
+  travel: "Flying in",
+};
+
+interface Atlas {
+  canvas: HTMLCanvasElement;
+  /** World position of the atlas's top-left corner and its size in metres. */
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+}
+
+/** Paints the whole island once; the radar then shows a moving window of it. */
+function paintAtlas(world: LoadedWorld): Atlas {
+  const { bounds, districts, lots } = world.layout;
+  const edge = LAYOUT.avenue;
+  const x = bounds.x - edge;
+  const z = bounds.z - edge;
+  const w = bounds.w + 2 * edge;
+  const d = bounds.d + 2 * edge;
+  const scale = Math.min(3, 1600 / Math.max(w, d));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(w * scale);
+  canvas.height = Math.ceil(d * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(scale, scale);
+  ctx.translate(-x, -z);
+  ctx.fillStyle = "#0a0d1f";
+  ctx.fillRect(x, z, w, d);
+  const color = new Map<string, string>();
+  for (const district of districts) {
+    const neon = neonColor(district.colorIndex);
+    color.set(district.id, neon);
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = neon;
+    ctx.fillRect(district.rect.x, district.rect.z, district.rect.w, district.rect.d);
+    ctx.globalAlpha = 0.16;
+    for (const block of district.blocks) {
+      ctx.fillRect(block.rect.x, block.rect.z, block.rect.w, block.rect.d);
+    }
+  }
+  for (const lot of lots.values()) {
+    ctx.globalAlpha = lot.landmark ? 1 : 0.6;
+    ctx.fillStyle = lot.landmark ? "#ffffff" : color.get(lot.districtId)!;
+    ctx.fillRect(lot.x, lot.z, lot.w, lot.d);
+  }
+  return { canvas, x, z, w, d };
+}
+
+export function Radar({ world }: { world: LoadedWorld }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const altitudeRef = useRef<HTMLElement>(null);
+  const speedRef = useRef<HTMLElement>(null);
+  const modeRef = useRef<HTMLElement>(null);
+  const atlas = useMemo(() => paintAtlas(world), [world]);
+  const names = useMemo(
+    () =>
+      world.layout.districts.map((d) => ({
+        name: d.name,
+        color: neonColor(d.colorIndex),
+        x: d.rect.x + d.rect.w / 2,
+        z: d.rect.z + d.rect.d / 2,
+      })),
+    [world],
+  );
+
+  useEffect(() => {
+    const canvas = canvasRef.current!;
+    const ctx = canvas.getContext("2d")!;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = SIZE * dpr;
+    canvas.height = SIZE * dpr;
+    const span = Math.max(atlas.w, atlas.d);
+    let frame = 0;
+    let tick = 0;
+    let lastText = "";
+
+    const draw = () => {
+      frame = requestAnimationFrame(draw);
+      // 30 fps is plenty for a minimap.
+      if (tick++ % 2) return;
+      const range = Math.min(span * 0.75, Math.max(110, live.distance * 2.2));
+      const k = RADIUS / range;
+      const cos = Math.cos(live.yaw);
+      const sin = Math.sin(live.yaw);
+      /** World point to radar pixels relative to the centre. */
+      const project = (x: number, z: number): [number, number] => {
+        const dx = (x - live.x) * k;
+        const dz = (z - live.z) * k;
+        return [dx * cos - dz * sin, dx * sin + dz * cos];
+      };
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(RADIUS, RADIUS, RADIUS - 1, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = "#03040c";
+      ctx.fillRect(0, 0, SIZE, SIZE);
+      ctx.translate(RADIUS, RADIUS);
+      ctx.save();
+      ctx.rotate(live.yaw);
+      ctx.scale(k, k);
+      ctx.translate(-live.x, -live.z);
+      ctx.drawImage(atlas.canvas, atlas.x, atlas.z, atlas.w, atlas.d);
+      ctx.restore();
+
+      ctx.font = "600 9px ui-sans-serif, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      // Zoomed far out the names would pile up; the labels over the city take over.
+      for (const label of k > 0.3 ? names : []) {
+        const [x, y] = project(label.x, label.z);
+        if (Math.hypot(x, y) > RADIUS - 12) continue;
+        const text = label.name.toUpperCase();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(3, 4, 12, 0.85)";
+        ctx.strokeText(text, x, y);
+        ctx.fillStyle = label.color;
+        ctx.fillText(text, x, y);
+      }
+
+      // Waypoint: pinned to the rim when it is out of range.
+      const { selectedId } = useGame.getState();
+      const lot = selectedId ? world.layout.lots.get(selectedId) : undefined;
+      if (lot) {
+        let [x, y] = project(lot.x + lot.w / 2, lot.z + lot.d / 2);
+        const distance = Math.hypot(x, y);
+        const rim = RADIUS - 8;
+        if (distance > rim) {
+          x *= rim / distance;
+          y *= rim / distance;
+        }
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ff2bd6";
+        ctx.stroke();
+      }
+
+      // The player: an arrow pointing where the character faces.
+      ctx.save();
+      ctx.rotate(Math.PI - (live.facing - live.yaw));
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(5.5, 6);
+      ctx.lineTo(0, 3);
+      ctx.lineTo(-5.5, 6);
+      ctx.closePath();
+      ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = "#35f2ff";
+      ctx.shadowBlur = 8;
+      ctx.fill();
+      ctx.restore();
+      ctx.restore();
+
+      // North marker on the rim (north is -z).
+      ctx.fillStyle = "#7f8bb3";
+      ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("N", RADIUS + sin * (RADIUS - 9), RADIUS - cos * (RADIUS - 9));
+
+      const text = `${Math.round(live.y)}|${Math.round(Math.hypot(live.speed, live.verticalSpeed))}|${live.mode}`;
+      if (text !== lastText) {
+        lastText = text;
+        altitudeRef.current!.textContent = `${Math.round(live.y)} m`;
+        speedRef.current!.textContent = `${Math.round(Math.hypot(live.speed, live.verticalSpeed))} m/s`;
+        modeRef.current!.textContent = MODE_LABEL[live.mode];
+      }
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [atlas, names, world]);
+
+  const mapView = useGame((s) => s.mapView);
+  return (
+    <div className="radar">
+      <button
+        type="button"
+        className="radar-map"
+        title={mapView ? "Back to the street (M)" : "Open the satellite map (M)"}
+        onClick={() => useGame.getState().zoomTo(mapView ? 9 : Infinity)}
+      >
+        <canvas ref={canvasRef} style={{ width: SIZE, height: SIZE }} />
+      </button>
+      <dl className="gauges">
+        <div>
+          <dt>Altitude</dt>
+          <dd ref={altitudeRef}>0 m</dd>
+        </div>
+        <div>
+          <dt>Speed</dt>
+          <dd ref={speedRef}>0 m/s</dd>
+        </div>
+        <div>
+          <dt>Mode</dt>
+          <dd ref={modeRef}>On foot</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}

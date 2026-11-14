@@ -2,7 +2,8 @@
 import { create } from "zustand";
 import { parseGraph } from "../graph/load";
 import { buildModel, type WorldModel } from "../graph/model";
-import { layoutWorld, type WorldLayout } from "../world/layout";
+import { LAYOUT, layoutWorld, type WorldLayout } from "../world/layout";
+import { bus } from "./events";
 
 export interface WorldInfo {
   name: string;
@@ -17,14 +18,20 @@ export interface LoadedWorld {
   warnings: string[];
 }
 
-/** A request for the camera to glide somewhere. `seq` makes repeats distinct. */
-export interface FlyTo {
+/** A request for the player to fly somewhere. `seq` makes repeats distinct. */
+export interface TravelRequest {
   seq: number;
-  x?: number;
-  z?: number;
-  distance?: number;
-  /** Zoom in to this distance only if the camera is currently farther out. */
-  maxDistance?: number;
+  x: number;
+  z: number;
+  /** Ground point to face on arrival. */
+  lookX?: number;
+  lookZ?: number;
+}
+
+/** A request to zoom the view. Infinity means the satellite view. */
+export interface ZoomRequest {
+  seq: number;
+  distance: number;
 }
 
 interface GameState {
@@ -34,27 +41,46 @@ interface GameState {
   error: string | null;
   selectedId: string | null;
   hoveredId: string | null;
-  flyTo: FlyTo | null;
+  /** District the player is in (the last one entered while crossing avenues). */
+  districtId: string | null;
+  /** The view is zoomed out far enough to act as a map. */
+  mapView: boolean;
+  /** The mouse is captured for looking around. */
+  locked: boolean;
+  travel: TravelRequest | null;
+  zoom: ZoomRequest | null;
 
   fetchWorlds(): Promise<void>;
   openWorld(name: string): Promise<void>;
   openGraph(name: string, raw: unknown): void;
   closeWorld(): void;
-  select(buildingId: string | null, fly?: boolean): void;
+  /** Marks a building as the waypoint and opens its details. */
+  select(buildingId: string | null): void;
   hover(buildingId: string | null): void;
-  fly(target: Omit<FlyTo, "seq">): void;
+  /** Flies the player to the street in front of a building. */
+  goToBuilding(buildingId: string): void;
+  goToDistrict(districtId: string): void;
+  zoomTo(distance: number): void;
+  enterDistrict(districtId: string): void;
 }
 
-let flySeq = 0;
+let seq = 0;
+const fresh = {
+  selectedId: null,
+  hoveredId: null,
+  districtId: null,
+  mapView: false,
+  locked: false,
+  travel: null,
+  zoom: null,
+};
 
 export const useGame = create<GameState>((set, get) => ({
   worlds: null,
   world: null,
   loading: null,
   error: null,
-  selectedId: null,
-  hoveredId: null,
-  flyTo: null,
+  ...fresh,
 
   async fetchWorlds() {
     try {
@@ -86,9 +112,7 @@ export const useGame = create<GameState>((set, get) => ({
         world: { name, model, layout, warnings },
         loading: null,
         error: null,
-        selectedId: null,
-        hoveredId: null,
-        flyTo: null,
+        ...fresh,
       });
     } catch (error) {
       set({ loading: null, error: error instanceof Error ? error.message : String(error) });
@@ -96,26 +120,39 @@ export const useGame = create<GameState>((set, get) => ({
   },
 
   closeWorld() {
-    set({ world: null, selectedId: null, hoveredId: null, flyTo: null });
+    set({ world: null, ...fresh });
   },
 
-  select(buildingId, fly = true) {
+  select(buildingId) {
     set({ selectedId: buildingId });
-    const lot = buildingId ? get().world?.layout.lots.get(buildingId) : undefined;
-    if (lot && fly) {
-      get().fly({
-        x: lot.x + lot.w / 2,
-        z: lot.z + lot.d / 2,
-        maxDistance: Math.max(260, lot.h * 3.2),
-      });
-    }
   },
 
   hover(buildingId) {
     if (get().hoveredId !== buildingId) set({ hoveredId: buildingId });
   },
 
-  fly(target) {
-    set({ flyTo: { ...target, seq: ++flySeq } });
+  goToBuilding(buildingId) {
+    const lot = get().world?.layout.lots.get(buildingId);
+    if (!lot) return;
+    const x = lot.x + lot.w / 2;
+    set({
+      selectedId: buildingId,
+      travel: { seq: ++seq, x, z: lot.z - LAYOUT.alley / 2, lookX: x, lookZ: lot.z + lot.d / 2 },
+    });
+  },
+
+  goToDistrict(districtId) {
+    const rect = get().world?.layout.districts.find((d) => d.id === districtId)?.rect;
+    if (rect) set({ travel: { seq: ++seq, x: rect.x + rect.w / 2, z: rect.z + rect.d / 2 } });
+  },
+
+  zoomTo(distance) {
+    set({ zoom: { seq: ++seq, distance } });
+  },
+
+  enterDistrict(districtId) {
+    if (get().districtId === districtId) return;
+    set({ districtId });
+    bus.emit("entered-district", { districtId });
   },
 }));

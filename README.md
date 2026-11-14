@@ -8,14 +8,26 @@ A browser game that turns any [understand-anything](https://github.com/Lum1104/U
 
 ## Status
 
-Milestone 2 of 5: the city seen from above. Pick a world, then fly over its neon city from satellite height down to the blocks, and click any building to read what the file does and what it connects to. Walking the streets arrives in milestone 3.
+Milestone 3 of 5: the player. You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it. Living data traffic between buildings arrives in milestone 4.
 
 ## Controls
 
-- Drag: move. Right-drag, Shift-drag or Q/E: rotate. WASD or arrows: move.
-- Scroll or pinch: zoom. Far out the view is a top-down satellite map; closer in it tilts into a bird's-eye view.
-- Click a building: details panel. Click a district name: fly to that district. Esc: close the panel.
-- Drop a `knowledge-graph.json` file on the page to open it as a world.
+On foot and in the air:
+
+- WASD or arrows: move. Shift: sprint (or boost while flying).
+- Space: jump. Space again in the air: double jump. Hold Space: jetpack.
+- Let go of Space high up and the glider opens; at the very top it hovers. C or Ctrl: drop fast instead.
+- Click: capture the mouse to look around (Esc frees it). Or drag to look, Q/E to turn.
+- Click with the mouse captured, or F at any time: inspect the building in the centre of the screen.
+- G: fly to the inspected building. `/`: search files, functions and districts, Enter to fly there.
+- Scroll or pinch: zoom from the street out to the satellite map. M: jump between the two.
+
+On the map (zoomed far out, or flying at the ceiling):
+
+- Drag: move the map. Right-drag or Shift-drag: rotate.
+- Click a building: details panel. Double-click it, or click a district name: dive there.
+
+Anywhere: Esc closes the details panel. Drop a `knowledge-graph.json` file on the page to open it as a world.
 
 ## Run
 
@@ -41,7 +53,7 @@ The path may be a project folder, an understand-anything output folder (`.ua`, `
 - `server/worlds.ts`: resolves where each world's graph lives (served at `/api/worlds`).
 - `src/graph/`: graph contract, tolerant loader, city model (districts, blocks, buildings, rooms, links).
 - `src/world/`: deterministic treemap layout, building shapes, and the 3D scene (instanced city, ground, sky, district labels, post-processing).
-- `src/player/`: camera maths and the camera rig for the view from above.
-- `src/hud/`: world picker, top bar, building info panel.
-- `src/game/`: shared UI state, event bus, browser save data, quest type definitions for the later game phase.
-- `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large).
+- `src/player/`: movement and collisions (`physics.ts`), camera maths (`camera.ts`), the rig that runs both each frame, and the character model.
+- `src/hud/`: world picker, top bar, search, radar, district popup, building info panel.
+- `src/game/`: shared UI state, search, event bus, browser save data, quest type definitions for the later game phase.
+- `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large), including movement, collisions, camera and search.

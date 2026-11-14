@@ -2,13 +2,18 @@ import { describe, expect, it } from "vitest";
 import { parseGraph } from "../src/graph/load";
 import { buildModel } from "../src/graph/model";
 import {
+  altitudeDistance,
   CAMERA,
-  cameraPose,
-  clampRig,
+  distanceAt,
   elevationFor,
   fitDistance,
+  moveDirection,
   panByPixels,
-  rigLimits,
+  viewLimits,
+  viewPose,
+  yawToward,
+  zoomLevel,
+  type ViewState,
 } from "../src/player/camera";
 import { buildingParts } from "../src/world/buildings";
 import { layoutWorld, type Lot } from "../src/world/layout";
@@ -69,47 +74,100 @@ describe("buildingParts", () => {
 
 describe("camera", () => {
   const bounds = { x: -500, z: -500, w: 1000, d: 1000 };
-  const limits = rigLimits(bounds, 16 / 9);
+  const limits = viewLimits(bounds, 16 / 9);
+  const view = (over: Partial<ViewState> = {}): ViewState => ({
+    px: 100,
+    py: 0,
+    pz: -200,
+    distance: CAMERA.streetDistance,
+    yaw: 0,
+    pitch: CAMERA.defaultPitch,
+    panX: 0,
+    panZ: 0,
+    ...over,
+  });
 
   it("fits the whole island at the farthest zoom", () => {
-    expect(limits.maxDistance).toBeGreaterThanOrEqual(fitDistance(1000, 1000, CAMERA.fov, 16 / 9));
+    expect(limits.maxDistance).toBeGreaterThanOrEqual(fitDistance(1000, 1000, CAMERA.fovFar, 16 / 9));
     // A narrow window needs to back off further to fit the width.
-    expect(rigLimits(bounds, 0.5).maxDistance).toBeGreaterThan(limits.maxDistance);
+    expect(viewLimits(bounds, 0.5).maxDistance).toBeGreaterThan(limits.maxDistance);
   });
 
-  it("looks straight down from orbit and tilts when close", () => {
-    expect(elevationFor(limits.maxDistance, limits)).toBeCloseTo(CAMERA.maxElevation);
-    expect(elevationFor(limits.minDistance, limits)).toBeCloseTo(CAMERA.minElevation);
-    const mid = elevationFor(Math.sqrt(limits.minDistance * limits.maxDistance), limits);
-    expect(mid).toBeGreaterThan(CAMERA.minElevation);
-    expect(mid).toBeLessThan(CAMERA.maxElevation);
+  it("maps distance to a zoom level and back", () => {
+    expect(zoomLevel(limits.minDistance, limits)).toBe(0);
+    expect(zoomLevel(limits.maxDistance, limits)).toBe(1);
+    expect(distanceAt(zoomLevel(120, limits), limits)).toBeCloseTo(120);
   });
 
-  it("places the camera at the requested distance from its target", () => {
-    const pose = cameraPose({ x: 30, z: -40, distance: 400, yaw: 1.2 }, limits);
-    const [px, py, pz] = pose.position;
-    expect(Math.hypot(px - 30, py, pz + 40)).toBeCloseTo(400);
-    expect(pose.target).toEqual([30, 0, -40]);
-    expect(py).toBeGreaterThan(0);
+  it("is a third-person camera on the player at street level", () => {
+    const pose = viewPose(view({ pitch: 0.4 }), limits);
+    expect(pose.target).toEqual([100, CAMERA.head, -200]);
+    expect(pose.elevation).toBeCloseTo(0.4);
+    expect(pose.map).toBe(0);
+    expect(pose.fov).toBeCloseTo(CAMERA.fovNear);
+    expect(Math.hypot(...pose.direction)).toBeCloseTo(1);
+    // Yaw 0 puts the camera south of the player (+z), looking north.
+    expect(pose.direction[2]).toBeGreaterThan(0);
+    expect(pose.direction[0]).toBeCloseTo(0);
   });
 
-  it("clamps zoom and keeps the target over the island", () => {
-    const clamped = clampRig({ x: 9999, z: -9999, distance: Infinity, yaw: 0 }, limits);
-    expect(clamped).toEqual({ x: 500, z: -500, distance: limits.maxDistance, yaw: 0 });
-    expect(clampRig({ x: 0, z: 0, distance: 1, yaw: 0 }, limits).distance).toBe(limits.minDistance);
+  it("is a top-down map centred on the island at the farthest zoom", () => {
+    const pose = viewPose(view({ distance: limits.maxDistance, py: 300 }), limits);
+    expect(pose.elevation).toBeCloseTo(CAMERA.maxElevation);
+    expect(pose.target[0]).toBeCloseTo(0);
+    expect(pose.target[1]).toBeCloseTo(0);
+    expect(pose.target[2]).toBeCloseTo(0);
+    expect(pose.map).toBe(1);
+    expect(pose.fov).toBeCloseTo(CAMERA.fovFar);
+  });
+
+  it("tilts gradually between street and satellite", () => {
+    let last = -Infinity;
+    for (let level = 0; level <= 1; level += 0.1) {
+      const elevation = elevationFor(CAMERA.defaultPitch, level);
+      expect(elevation).toBeGreaterThanOrEqual(last);
+      last = elevation;
+    }
+  });
+
+  it("applies the map offset only in map view and keeps it over the island", () => {
+    expect(viewPose(view({ panX: 50 }), limits).target[0]).toBe(100);
+    const mapDistance = distanceAt(0.82, limits);
+    expect(viewPose(view({ distance: mapDistance, panX: 50 }), limits).target[0]).toBeCloseTo(150);
+    expect(viewPose(view({ distance: mapDistance, panX: 9999 }), limits).target[0]).toBeCloseTo(500);
+  });
+
+  it("pulls the view back as the player climbs above the skyline", () => {
+    const at = (altitude: number) => altitudeDistance(altitude, 200, 600, limits);
+    expect(at(0)).toBe(limits.minDistance);
+    expect(at(200)).toBe(limits.minDistance);
+    expect(at(400)).toBeGreaterThan(at(300));
+    expect(at(600)).toBeCloseTo(limits.maxDistance);
+    expect(at(9999)).toBeCloseTo(limits.maxDistance);
   });
 
   it("pans opposite to the drag, following the camera's rotation", () => {
-    const state = { x: 0, z: 0, distance: 500, yaw: 0 };
-    const right = panByPixels(state, 100, 0, 800, limits);
+    const pan = (dx: number, dy: number, yaw: number) => panByPixels(dx, dy, 800, 500, yaw, 45, 1.2);
+    const right = pan(100, 0, 0);
     expect(right.x).toBeLessThan(0);
     expect(right.z).toBeCloseTo(0);
-    const down = panByPixels(state, 0, 100, 800, limits);
+    const down = pan(0, 100, 0);
     expect(down.z).toBeLessThan(0);
     expect(down.x).toBeCloseTo(0);
     // Rotated a quarter turn, a drag to the right moves along z instead.
-    const turned = panByPixels({ ...state, yaw: Math.PI / 2 }, 100, 0, 800, limits);
+    const turned = pan(100, 0, Math.PI / 2);
     expect(turned.x).toBeCloseTo(0);
     expect(turned.z).toBeGreaterThan(0);
+  });
+
+  it("moves relative to where the camera looks", () => {
+    // Yaw 0 looks north (-z).
+    expect(moveDirection(0, 1, 0).x).toBeCloseTo(0);
+    expect(moveDirection(0, 1, 0).z).toBeCloseTo(-1);
+    expect(moveDirection(1, 0, 0).x).toBeCloseTo(1);
+    // Looking from (0, 0) towards (10, 0): forward is +x.
+    const forward = moveDirection(0, 1, yawToward(0, 0, 10, 0));
+    expect(forward.x).toBeCloseTo(1);
+    expect(forward.z).toBeCloseTo(0);
   });
 });

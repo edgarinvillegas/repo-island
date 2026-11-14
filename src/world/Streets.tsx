@@ -160,9 +160,11 @@ export function Streets({ world }: { world: LoadedWorld }) {
     <primitive
       object={mesh}
       // Clicking open ground clears the selection; hovering it clears the tooltip.
-      onPointerMove={() => useGame.getState().hover(null)}
+      onPointerMove={() => {
+        if (!document.pointerLockElement) useGame.getState().hover(null);
+      }}
       onClick={(event: { delta: number }) => {
-        if (event.delta <= 5) useGame.getState().select(null);
+        if (event.delta <= 5 && useGame.getState().mapView) useGame.getState().select(null);
       }}
     />
   );

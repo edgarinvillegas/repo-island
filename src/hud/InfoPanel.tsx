@@ -13,6 +13,7 @@ const typesOf = (link: Link) => Object.keys(link.types).join(", ");
 export function InfoPanel({ world }: { world: LoadedWorld }) {
   const selectedId = useGame((s) => s.selectedId);
   const select = useGame((s) => s.select);
+  const goToBuilding = useGame((s) => s.goToBuilding);
   const { model, layout } = world;
   const building = selectedId ? model.buildings.get(selectedId) : undefined;
 
@@ -68,6 +69,9 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
         </p>
         <h2>{node.name}</h2>
         {node.filePath && <p className="path">{node.filePath}</p>}
+        <button type="button" className="go" onClick={() => goToBuilding(building.id)}>
+          Fly there <kbd>G</kbd>
+        </button>
       </header>
 
       <dl className="facts">

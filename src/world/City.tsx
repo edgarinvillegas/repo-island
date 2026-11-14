@@ -54,7 +54,7 @@ const fragmentShader = /* glsl */ `
     float seed = vInfo.x;
     float landmark = vInfo.z;
     vec3 trim = mix(vColor, vec3(1.0, 0.95, 0.8), landmark * 0.6);
-    vec3 body = mix(vec3(0.012, 0.016, 0.03), vColor * 0.05, 0.6);
+    vec3 body = mix(vec3(0.012, 0.016, 0.03), vColor * 0.05, 0.3);
     vec3 color;
 
     if (vNormal.y > 0.5) {
@@ -93,12 +93,16 @@ const fragmentShader = /* glsl */ `
       // Neon band under each roof edge and a glow where the building meets the street.
       float band = smoothstep(vSize.y - 1.4, vSize.y - 1.0, vLocal.y);
       color += trim * band * (1.8 + landmark);
-      color += vColor * 0.35 * exp(-vWorld.y * 0.22);
+      color += vColor * 0.1 * exp(-vWorld.y * 0.5);
     }
 
-    color += vColor * 0.3 * vHovered + vec3(0.05) * vHovered;
+    // Kept gentle: at street level a hovered wall can fill the whole screen.
+    color += (vColor * 0.1 + vec3(0.02)) * vHovered;
     float pulse = 0.75 + 0.25 * sin(uTime * 4.0);
-    color = mix(color, vec3(1.0) * pulse + vColor * 0.6, vSelected * 0.4);
+    // Strong on the roof so it reads on the map; light on walls, which fill
+    // the screen when the player stands in front of the building.
+    float wash = vNormal.y > 0.5 ? 0.4 : 0.1;
+    color = mix(color, vec3(1.0) * pulse + vColor * 0.6, vSelected * wash);
 
     gl_FragColor = vec4(applyFog(color, vWorld), 1.0);
     ${OUTPUT}
@@ -182,15 +186,26 @@ export function City({ world }: { world: LoadedWorld }) {
     <primitive
       object={city.mesh}
       onPointerMove={(event: ThreeEvent<PointerEvent>) => {
+        // With the mouse captured, the crosshair does the hovering instead.
+        if (document.pointerLockElement) return;
         event.stopPropagation();
         useGame.getState().hover(ownerOf(event));
       }}
-      onPointerOut={() => useGame.getState().hover(null)}
+      onPointerOut={() => {
+        if (!document.pointerLockElement) useGame.getState().hover(null);
+      }}
       onClick={(event: ThreeEvent<MouseEvent>) => {
-        // A drag that ends on a building is a camera move, not a pick.
-        if (event.delta > 5) return;
+        // Picking by click belongs to the map view; at street level a click
+        // captures the mouse. A drag that ends on a building is a camera move.
+        if (!useGame.getState().mapView || event.delta > 5) return;
         event.stopPropagation();
         useGame.getState().select(ownerOf(event));
+      }}
+      onDoubleClick={(event: ThreeEvent<MouseEvent>) => {
+        const id = useGame.getState().mapView ? ownerOf(event) : null;
+        if (!id) return;
+        event.stopPropagation();
+        useGame.getState().goToBuilding(id);
       }}
     />
   );
