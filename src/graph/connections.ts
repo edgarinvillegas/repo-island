@@ -18,6 +18,8 @@ export interface ConnectionSection {
 const SECTIONS: { kind: LinkKind; direction: Direction | "both"; title: string }[] = [
   { kind: "uses", direction: "out", title: "Uses" },
   { kind: "uses", direction: "in", title: "Used by" },
+  { kind: "tests", direction: "out", title: "Tested by" },
+  { kind: "tests", direction: "in", title: "Tests" },
   { kind: "docs", direction: "in", title: "Documented by" },
   { kind: "docs", direction: "out", title: "Documents" },
   { kind: "ops", direction: "in", title: "Set up by" },

@@ -4,8 +4,11 @@ import { buildModel } from "../src/graph/model";
 import { buildColliders, buildingsNear } from "../src/player/physics";
 import { layoutWorld } from "../src/world/layout";
 import { LINK_COLORS } from "../src/world/palette";
+import { linkedBuildings } from "../src/graph/connections";
 import {
   arcPoint,
+  BEAM_CAP,
+  beamStreams,
   buildStreams,
   dominantType,
   edgeColor,
@@ -215,5 +218,21 @@ describe("buildings near the player", () => {
     // Out at the shore there is nothing.
     const far = buildingsNear(colliders, layout.bounds.x - 20, 0, layout.bounds.z - 20, 9);
     expect(far).toEqual({ ids: [], closest: null, distance: Infinity });
+  });
+});
+
+describe("beams of an inspected building", () => {
+  it("draws every link of an ordinary building, and caps a hub at its most important ones", () => {
+    const { model, streams } = worldOf(largeGraph(300));
+    const hub = "file:pkg0/sub0/file0.ts";
+    const all = (streams.out.get(hub)?.length ?? 0) + (streams.in.get(hub)?.length ?? 0);
+    expect(all).toBeGreaterThan(BEAM_CAP);
+    const beams = beamStreams(streams, model, hub);
+    expect(beams.size).toBe(BEAM_CAP);
+    const top = linkedBuildings(model, hub)[0].id;
+    expect([...beams].some((i) => streams.list[i].link.source === top || streams.list[i].link.target === top)).toBe(true);
+    const ordinary = "file:pkg3/sub3/file3.ts";
+    const own = [...(streams.out.get(ordinary) ?? []), ...(streams.in.get(ordinary) ?? [])];
+    expect([...beamStreams(streams, model, ordinary)].sort()).toEqual(own.sort());
   });
 });

@@ -159,7 +159,7 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
         {others > 0 && (
           <span style={{ "--dir": LINK_COLORS.other } as React.CSSProperties}>
             <i aria-hidden="true" />
-            Docs, setup, related <b>{others}</b>
+            Tests, docs, setup <b>{others}</b>
           </span>
         )}
       </p>

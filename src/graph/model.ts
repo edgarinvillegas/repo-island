@@ -45,30 +45,34 @@ export interface District {
 }
 
 /**
- * What a link means. "uses": the source needs the target to work (imports,
- * calls, depends_on and any edge type not listed below). "docs": the source
- * documents the target. "ops": the source configures, deploys or provisions
- * the target. "related": a loose, undirected association.
+ * What a link means, from the edge types in understand-anything's schema.
+ * "uses": the source needs the target to work (imports, calls, inherits,
+ * reads_from, depends_on, and any type not listed here, so newer or custom
+ * types still connect the city). "tests": the target tests the source.
+ * "docs": the source documents the target. "ops": the source configures,
+ * deploys, provisions, serves or migrates the target. "related": a loose,
+ * undirected association.
  */
-export type LinkKind = "uses" | "docs" | "ops" | "related";
+export type LinkKind = "uses" | "tests" | "docs" | "ops" | "related";
 
 const KIND_OF_TYPE: Record<string, LinkKind> = {
+  tested_by: "tests",
   documents: "docs",
-  describes: "docs",
-  documented_by: "docs",
   configures: "ops",
   deploys: "ops",
   provisions: "ops",
-  builds: "ops",
+  serves: "ops",
+  migrates: "ops",
   related: "related",
-  related_to: "related",
   similar_to: "related",
+  contradicts: "related",
+  cross_domain: "related",
 };
 
 /** Kind of a single edge type. Unknown types count as "uses". */
 export const kindOfType = (type: string): LinkKind => KIND_OF_TYPE[type] ?? "uses";
 
-const KIND_RANK: LinkKind[] = ["uses", "docs", "ops", "related"];
+const KIND_RANK: LinkKind[] = ["uses", "tests", "docs", "ops", "related"];
 
 /** All non-containment edges between two buildings, merged. */
 export interface Link {

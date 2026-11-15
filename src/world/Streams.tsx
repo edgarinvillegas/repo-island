@@ -11,7 +11,7 @@ import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
 import { LINK_COLORS } from "./palette";
 import { OUTPUT, sharedUniforms } from "./shared";
-import { PING, pingFrom } from "./streamNet";
+import { beamStreams, PING, pingFrom } from "./streamNet";
 
 /** Ambient traffic shows within this distance of the player and fades out beyond. */
 export const TRAFFIC = { near: 260, far: 480 };
@@ -230,8 +230,9 @@ export function Streams({ world }: { world: LoadedWorld }) {
     };
     if (selectedId) {
       const level = mapView ? 0.8 : 0.55;
-      raise(out.get(selectedId), level, "out");
-      raise(into.get(selectedId), level, "in");
+      const beams = beamStreams(world.streams, world.model, selectedId);
+      raise(out.get(selectedId)?.filter((i) => beams.has(i)), level, "out");
+      raise(into.get(selectedId)?.filter((i) => beams.has(i)), level, "in");
     }
     // At a building, the streams that can be ridden from it show up.
     if (atBuildingId && !mapView) raise(out.get(atBuildingId), 0.3, "out");
@@ -247,7 +248,8 @@ export function Streams({ world }: { world: LoadedWorld }) {
     const now = sharedUniforms.uTime.value;
     const values = streams.ping.array as Float32Array;
     values.fill(NEVER);
-    for (const index of result.streams) values.set([now, now + PING.hold], index * 2);
+    const beams = beamStreams(world.streams, world.model, result.sourceId);
+    for (const index of result.streams) if (beams.has(index)) values.set([now, now + PING.hold], index * 2);
     streams.ping.needsUpdate = true;
   }, [streams, world, ping]);
 

@@ -34,6 +34,37 @@ describe("link kinds", () => {
     expect(linkKind({ configures: 1, related: 1 })).toBe("ops");
   });
 
+  it("classifies every edge type of the understand-anything schema", () => {
+    // EdgeType in understand-anything packages/core/src/types.ts (v2.9.8), minus "contains".
+    const expected: Record<string, string> = {
+      imports: "uses", exports: "uses", inherits: "uses", implements: "uses",
+      calls: "uses", subscribes: "uses", publishes: "uses", middleware: "uses",
+      reads_from: "uses", writes_to: "uses", transforms: "uses", validates: "uses",
+      depends_on: "uses", tested_by: "tests", configures: "ops",
+      related: "related", similar_to: "related",
+      deploys: "ops", serves: "ops", provisions: "ops", triggers: "uses",
+      migrates: "ops", documents: "docs", routes: "uses", defines_schema: "uses",
+      contains_flow: "uses", flow_step: "uses", cross_domain: "related",
+      cites: "uses", contradicts: "related", builds_on: "uses", exemplifies: "uses",
+      categorized_under: "uses", authored_by: "uses",
+      instance_of: "uses", variant_of: "uses", uses_token: "uses",
+    };
+    for (const [type, kind] of Object.entries(expected)) expect([type, kindOfType(type)]).toEqual([type, kind]);
+  });
+
+  it("does not count tests as something the tested file uses", () => {
+    const model = modelOf({
+      nodes: [
+        { id: "file:src/cart.ts", type: "file", filePath: "src/cart.ts" },
+        { id: "file:tests/cart.test.ts", type: "file", filePath: "tests/cart.test.ts" },
+      ],
+      edges: [{ source: "file:src/cart.ts", target: "file:tests/cart.test.ts", type: "tested_by" }],
+    });
+    expect(model.buildings.get("file:src/cart.ts")!.fanOut).toBe(0);
+    expect(connectionsOf(model, "file:src/cart.ts").map((s) => s.title)).toEqual(["Tested by"]);
+    expect(connectionsOf(model, "file:tests/cart.test.ts").map((s) => s.title)).toEqual(["Tests"]);
+  });
+
   it("counts only dependencies towards used-by and uses", () => {
     const model = modelOf(codebaseGraph);
     const routes = model.buildings.get(ROUTES)!;

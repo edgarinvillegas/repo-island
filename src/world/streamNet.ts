@@ -2,6 +2,7 @@
 // from the roof of the source to the roof of the target. This file holds the
 // geometry and the rules (which stream to ride, what a sonar ping reaches).
 // Pure functions; Streams.tsx draws them and PlayerRig.tsx rides them.
+import { linkedBuildings, otherEnd } from "../graph/connections";
 import type { Link, LinkKind, WorldModel } from "../graph/model";
 import { hashString, LAYOUT, type Lot, type WorldLayout } from "./layout";
 import { LINK_COLORS, NEON, neonColor } from "./palette";
@@ -338,6 +339,27 @@ export function planRide(stream: Stream, start: Point3, targetLot: Lot, grid?: H
     };
   };
   return { duration: total, point, drop, face };
+}
+
+/** Most beams an inspected building shows; a hub used by hundreds of files would white out the view. */
+export const BEAM_CAP = 48;
+
+/**
+ * The streams drawn as beams when a building is inspected: all of them, or
+ * for a hub, those to its most important linked buildings (the same ranking
+ * as the name tags) plus up to the cap of its other links.
+ */
+export function beamStreams(network: StreamNetwork, model: WorldModel, id: string, cap = BEAM_CAP): Set<number> {
+  const all = [...(network.out.get(id) ?? []), ...(network.in.get(id) ?? [])];
+  if (all.length <= cap) return new Set(all);
+  const keep = new Set(linkedBuildings(model, id).slice(0, cap).map((l) => l.id));
+  const chosen = new Set<number>();
+  for (const index of all) if (keep.has(otherEnd(network.list[index].link, id))) chosen.add(index);
+  for (const index of all) {
+    if (chosen.size >= cap) break;
+    if (network.list[index].kind !== "uses") chosen.add(index);
+  }
+  return chosen;
 }
 
 export const PING = {
