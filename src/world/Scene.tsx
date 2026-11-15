@@ -6,9 +6,11 @@ import { CAMERA } from "../player/camera";
 import { Character, Waypoint } from "../player/Character";
 import { PlayerRig } from "../player/PlayerRig";
 import { City } from "./City";
+import { DistrictFlows } from "./DistrictFlows";
 import { Effects } from "./Effects";
 import { Interior } from "./Interior";
 import { LabelTracker } from "./Labels";
+import { LinkLabelTracker } from "./LinkLabels";
 import { SKY } from "./palette";
 import { Beacons, Sky } from "./Sky";
 import { PingRing, Streams } from "./Streams";
@@ -75,12 +77,14 @@ export function Scene({ world }: { world: LoadedWorld }) {
         <Beacons world={world} />
         <PingRing world={world} />
         <Streams world={world} />
+        <DistrictFlows world={world} />
         <SelectedWaypoint world={world} />
         <TourBeams world={world} />
       </group>
       {interior && <Interior world={world} plan={interior} />}
       <Character />
       <LabelTracker world={world} />
+      <LinkLabelTracker world={world} />
       <Effects />
     </Canvas>
   );

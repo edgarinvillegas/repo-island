@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { useGame, type LoadedWorld } from "../game/store";
 import { CAMERA } from "../player/camera";
 import { DistrictLabels } from "../world/Labels";
-import { neonColor } from "../world/palette";
-import { PING, pingFrom } from "../world/streamNet";
+import { LinkLabels } from "../world/LinkLabels";
+import { LINK_COLORS, neonColor } from "../world/palette";
+import { DistrictFlowCard } from "./DistrictFlowCard";
 import { EnterPrompt, InsideCard, TerminalCard } from "./Indoors";
 import { InfoPanel } from "./InfoPanel";
 import { Radar } from "./Radar";
@@ -36,7 +37,7 @@ function Tooltip({ world }: { world: LoadedWorld }) {
     <div ref={ref} className="tooltip" hidden={!building}>
       {building && (
         <>
-          <strong>{building.node.name}</strong>
+          <strong>{building.label}</strong>
           <span>{building.node.type}</span>
         </>
       )}
@@ -102,62 +103,32 @@ function Crosshair({ locked }: { locked: boolean }) {
 function RidePrompt({ world }: { world: LoadedWorld }) {
   const offered = useGame((s) => s.rideStream);
   const riding = useGame((s) => s.ridingStream);
+  const back = useGame((s) => s.ride?.reverse ?? false);
   const stream = world.streams.list[riding ?? offered ?? -1];
   if (!stream) return null;
-  const target = world.model.buildings.get(stream.link.target)!;
+  const reverse = riding !== null && back;
+  const target = world.model.buildings.get(reverse ? stream.link.source : stream.link.target)!;
   return (
-    <p className="ride-prompt" role="status" style={{ "--neon": stream.color } as React.CSSProperties}>
+    <p
+      className="ride-prompt"
+      role="status"
+      style={{ "--neon": reverse ? LINK_COLORS.in : LINK_COLORS.out } as React.CSSProperties}
+    >
       {riding === null ? (
         <>
-          <kbd>T</kbd> Ride the <b>{stream.type}</b> stream to <strong>{target.node.name}</strong>
+          <kbd>T</kbd> Ride the <b>{stream.types}</b> stream to <strong>{target.label}</strong>
+        </>
+      ) : reverse ? (
+        <>
+          Riding the <b>{stream.types}</b> stream backwards to <strong>{target.label}</strong>, which uses{" "}
+          <strong>{world.model.buildings.get(stream.link.target)!.label}</strong>
         </>
       ) : (
         <>
-          Riding the <b>{stream.type}</b> stream to <strong>{target.node.name}</strong>
+          Riding the <b>{stream.types}</b> stream to <strong>{target.label}</strong>
         </>
       )}
     </p>
-  );
-}
-
-/** Says what a sonar ping found, for as long as the connections stay lit. */
-function PingCard({ world }: { world: LoadedWorld }) {
-  const ping = useGame((s) => s.ping);
-  const [shown, setShown] = useState<number | null>(null);
-  useEffect(() => {
-    if (!ping) return;
-    setShown(ping.seq);
-    const timer = setTimeout(() => setShown(null), PING.hold * 1000);
-    return () => clearTimeout(timer);
-  }, [ping]);
-
-  if (!ping || shown !== ping.seq) return null;
-  const result = pingFrom(world.streams, world.layout, ping.buildingId);
-  const building = world.model.buildings.get(ping.buildingId);
-  if (!result || !building) return null;
-  return (
-    <aside key={ping.seq} className="ping-card" role="status">
-      <p className="kicker">Sonar ping</p>
-      <h2>{building.node.name}</h2>
-      {result.streams.length === 0 ? (
-        <p className="muted">No connections to other buildings.</p>
-      ) : (
-        <>
-          <p>
-            Uses {result.outgoing} · used by {result.incoming}
-          </p>
-          <ul>
-            {result.types.map((entry) => (
-              <li key={entry.type} style={{ "--neon": entry.color } as React.CSSProperties}>
-                <i aria-hidden="true" />
-                {entry.type}
-                <span>{entry.out + entry.in}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </aside>
   );
 }
 
@@ -195,6 +166,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
       <div hidden={inside}>
         <DistrictLabels world={world} />
       </div>
+      <LinkLabels world={world} />
       {!mapView && !inside && <Crosshair locked={locked} />}
       <header className="top-bar">
         <div className="title">
@@ -235,7 +207,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
 
       {!inside && <DistrictPopup world={world} />}
       <TourCard world={world} />
-      {!inside && <PingCard world={world} />}
+      {!inside && <DistrictFlowCard world={world} />}
       {!mapView && !inside && <RidePrompt world={world} />}
       {!mapView && !inside && <EnterPrompt world={world} />}
       <TerminalCard world={world} />
@@ -253,13 +225,13 @@ export function Hud({ world }: { world: LoadedWorld }) {
         ) : mapView ? (
           <>
             <b>Map</b> Drag: move · Right-drag: rotate · Click a building: inspect · Double-click or a
-            district name: dive there · <b>R</b> ping the picked building · Scroll or M: back down
+            district name: dive there · Point at a district name: its links · Scroll or M: back down
           </>
         ) : (
           <>
             <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump, again to double jump, hold for
             jetpack · release to glide · <b>C</b> drop fast in the air · <b>{locked ? "Click" : "F"}</b>{" "}
-            inspect the building under the dot · <b>Enter</b> go inside · <b>R</b> sonar ping ·{" "}
+            inspect the building under the dot and light its links · <b>Enter</b> go inside ·{" "}
             <b>T</b> ride a stream · <b>N</b> next tour stop ·{" "}
             <b>Scroll</b> zoom to satellite · {locked ? "Esc: free the mouse" : "Click: mouse look"}
           </>

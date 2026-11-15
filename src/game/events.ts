@@ -5,7 +5,8 @@ export interface GameEvents {
   "entered-district": { districtId: string };
   /** The player is now standing at (or on) this building. */
   "entered-building": { buildingId: string };
-  "pinged-building": { buildingId: string };
+  /** The player inspected a building: its details are open and its connections lit. */
+  "inspected-building": { buildingId: string };
   "rode-stream": { sourceId: string; targetId: string; type: string };
   /** A building or room the player has now seen up close. */
   "visited-node": { nodeId: string; buildingId: string };

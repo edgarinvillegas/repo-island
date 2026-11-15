@@ -4,6 +4,7 @@ import { parseGraph } from "../graph/load";
 import { buildModel, type WorldModel } from "../graph/model";
 import { planInterior, type InteriorPlan } from "../world/interiorPlan";
 import { LAYOUT, layoutWorld, type WorldLayout } from "../world/layout";
+import { buildFlows, type FlowNetwork } from "../world/flowNet";
 import { buildStreams, type StreamNetwork } from "../world/streamNet";
 import { bus } from "./events";
 import {
@@ -28,6 +29,8 @@ export interface LoadedWorld {
   model: WorldModel;
   layout: WorldLayout;
   streams: StreamNetwork;
+  /** Flows of dependencies between districts, for the map. */
+  flows: FlowNetwork;
   tour: TourPlan;
   warnings: string[];
 }
@@ -42,9 +45,11 @@ export type TourMode = "offer" | "on" | "done" | "off";
 export interface RideRequest {
   seq: number;
   stream: number;
+  /** Ride from the stream's target back to its source ("used by" links). */
+  reverse: boolean;
 }
 
-/** A sonar ping sent out from a building. */
+/** The sonar ring sent out when a building is inspected. */
 export interface PingRequest {
   seq: number;
   buildingId: string;
@@ -75,6 +80,8 @@ interface GameState {
   hoveredId: string | null;
   /** District the player is in (the last one entered while crossing avenues). */
   districtId: string | null;
+  /** District whose name the pointer is over on the map: only its flows show. */
+  focusDistrictId: string | null;
   /** The view is zoomed out far enough to act as a map. */
   mapView: boolean;
   /** The mouse is captured for looking around. */
@@ -106,7 +113,7 @@ interface GameState {
   openWorld(name: string): Promise<void>;
   openGraph(name: string, raw: unknown): void;
   closeWorld(): void;
-  /** Marks a building as the waypoint and opens its details. */
+  /** Inspects a building: marks it as the waypoint, opens its details and pings it. */
   select(buildingId: string | null): void;
   hover(buildingId: string | null): void;
   /** Flies the player to the street in front of a building. */
@@ -121,7 +128,9 @@ interface GameState {
   setRideStream(stream: number | null): void;
   /** Rides the stream the player is facing. */
   rideNow(): void;
-  pingFrom(buildingId: string): void;
+  /** Rides a stream from wherever the player is; `reverse` goes target to source. */
+  rideStreamFrom(stream: number, reverse: boolean): void;
+  focusDistrict(districtId: string | null): void;
   /** Forgets every visit in this world: the city goes dark again. */
   resetProgress(): void;
   /** Goes inside a building, from wherever the player is. */
@@ -166,6 +175,7 @@ const fresh = {
   selectedId: null,
   hoveredId: null,
   districtId: null,
+  focusDistrictId: null,
   mapView: false,
   locked: false,
   travel: null,
@@ -245,7 +255,15 @@ export const useGame = create<GameState>((set, get) => ({
       save = store ? loadSave(store, name, new Set(model.buildingOf.keys())) : emptySave(name);
       const tour = buildTour(model);
       set({
-        world: { name, model, layout, streams: buildStreams(model, layout), tour, warnings },
+        world: {
+          name,
+          model,
+          layout,
+          streams: buildStreams(model, layout),
+          flows: buildFlows(model, layout),
+          tour,
+          warnings,
+        },
         loading: null,
         error: null,
         visited: new Set(save.visited.filter((id) => model.buildings.has(id))),
@@ -286,13 +304,18 @@ export const useGame = create<GameState>((set, get) => ({
 
   rideNow() {
     const { rideStream, ridingStream } = get();
-    if (rideStream !== null && ridingStream === null) set({ ride: { seq: ++seq, stream: rideStream } });
+    if (rideStream !== null && ridingStream === null) set({ ride: { seq: ++seq, stream: rideStream, reverse: false } });
   },
 
-  pingFrom(buildingId) {
-    if (!get().world?.layout.lots.has(buildingId)) return;
-    set({ ping: { seq: ++seq, buildingId } });
-    bus.emit("pinged-building", { buildingId });
+  rideStreamFrom(stream, reverse) {
+    if (get().ridingStream !== null || !get().world?.streams.list[stream]) return;
+    // A ride from inside starts at the door.
+    if (get().interior) get().leave();
+    set({ ride: { seq: ++seq, stream, reverse } });
+  },
+
+  focusDistrict(districtId) {
+    if (get().focusDistrictId !== districtId) set({ focusDistrictId: districtId });
   },
 
   resetProgress() {
@@ -371,7 +394,13 @@ export const useGame = create<GameState>((set, get) => ({
   },
 
   select(buildingId) {
-    set({ selectedId: buildingId });
+    if (!buildingId || !get().world?.layout.lots.has(buildingId)) {
+      set({ selectedId: null });
+      return;
+    }
+    // Inspecting is also the sonar: the ring goes out and the connections flare.
+    set({ selectedId: buildingId, ping: { seq: ++seq, buildingId } });
+    bus.emit("inspected-building", { buildingId });
   },
 
   hover(buildingId) {
@@ -380,7 +409,9 @@ export const useGame = create<GameState>((set, get) => ({
 
   goToBuilding(buildingId) {
     const travel = travelTo(buildingId);
-    if (travel) set({ selectedId: buildingId, travel });
+    if (!travel) return;
+    if (get().selectedId !== buildingId) get().select(buildingId);
+    set({ travel });
   },
 
   goToDistrict(districtId) {

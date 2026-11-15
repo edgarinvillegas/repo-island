@@ -300,6 +300,73 @@ button {
   display: block;
 }
 
+/* Labels over the buildings linked to the inspected one */
+
+.link-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.link-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  cursor: pointer;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  white-space: nowrap;
+  font: 600 12px ui-monospace, Menlo, monospace;
+  color: #fff;
+  background: rgba(5, 6, 13, 0.72);
+  border: 1px solid color-mix(in srgb, var(--dir) 70%, transparent);
+  border-radius: 6px;
+  box-shadow: 0 0 10px -2px var(--dir);
+}
+
+.link-label i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dir);
+  box-shadow: 0 0 6px var(--dir);
+}
+
+.link-label small {
+  font: 400 10px ui-sans-serif, system-ui, sans-serif;
+  color: var(--dir);
+}
+
+.link-label .pointer {
+  display: none;
+}
+
+/* Out of view: pinned to the edge with an arrow towards the building. */
+.link-label.edge .pointer {
+  display: block;
+  flex: none;
+  width: 0;
+  height: 0;
+  border-left: 9px solid var(--dir);
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  transform: rotate(var(--angle, 0rad));
+  filter: drop-shadow(0 0 4px var(--dir));
+}
+
+.link-label.edge i {
+  display: none;
+}
+
+.link-label:hover {
+  background: rgba(5, 6, 13, 0.95);
+}
+
 /* Building info panel */
 
 .info-panel {
@@ -427,8 +494,15 @@ button {
   color: var(--muted);
 }
 
-.info-panel .links button {
-  width: 100%;
+.info-panel .links li {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.info-panel .links .link-name {
+  flex: 1;
+  min-width: 0;
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -440,9 +514,9 @@ button {
   overflow-wrap: anywhere;
 }
 
-.info-panel .links button:hover,
-.info-panel .links button:focus-visible {
-  border-color: var(--neon);
+.info-panel .links .link-name:hover,
+.info-panel .links .link-name:focus-visible {
+  border-color: var(--dir, var(--neon));
   outline: none;
 }
 
@@ -450,6 +524,109 @@ button {
   flex: none;
   max-width: 45%;
   text-align: right;
+}
+
+.info-panel .links .ride {
+  flex: none;
+  width: 30px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--dir, var(--neon));
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.info-panel .links .ride:hover:not(:disabled),
+.info-panel .links .ride:focus-visible {
+  border-color: var(--dir, var(--neon));
+  background: color-mix(in srgb, var(--dir, var(--neon)) 14%, transparent);
+  outline: none;
+}
+
+.info-panel .links .ride:disabled {
+  opacity: 0.35;
+}
+
+.info-panel .connections h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dir);
+}
+
+.info-panel .connections h3 span {
+  color: var(--dir);
+}
+
+.info-panel .connections h3 i,
+.info-panel .direction-key i {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--dir);
+  box-shadow: 0 0 6px var(--dir);
+}
+
+.info-panel .direction-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.info-panel .direction-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.info-panel .direction-key b {
+  color: #fff;
+}
+
+.info-panel .spread {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0 0 6px;
+}
+
+.info-panel .spread span {
+  padding: 1px 8px;
+  font-size: 11px;
+  color: var(--neon);
+  border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent);
+  border-radius: 999px;
+}
+
+.info-panel .district-group h4 {
+  margin: 10px 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--neon);
+}
+
+.info-panel .district-group h4 span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.info-panel .more {
+  margin: 2px 0 0 8px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.info-panel .more:hover {
+  color: #fff;
 }
 
 .info-panel .go {
@@ -822,91 +999,84 @@ kbd {
   border-radius: 4px;
 }
 
-/* Sonar ping summary */
+/* District links on the map */
 
-.ping-card {
+.flow-card {
   position: absolute;
   top: 96px;
   left: 12px;
-  width: 250px;
+  width: 270px;
   padding: 10px 14px 12px;
   pointer-events: none;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-left: 2px solid var(--cyan);
+  border-left: 2px solid var(--neon);
   border-radius: 10px;
   backdrop-filter: blur(8px);
-  animation: ping-card 12s ease both;
 }
 
-.ping-card .kicker {
+.tour-card ~ .flow-card {
+  left: 354px;
+  top: 98px;
+}
+
+.flow-card .kicker {
   margin: 0;
   font-size: 10px;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--cyan);
+  color: var(--neon);
 }
 
-.ping-card h2 {
-  margin: 2px 0 4px;
+.flow-card h2 {
+  margin: 2px 0 6px;
   font-size: 16px;
   color: #fff;
-  overflow-wrap: anywhere;
 }
 
-.ping-card p {
-  margin: 0;
-  font-size: 12px;
-}
-
-.ping-card ul {
-  display: grid;
-  gap: 3px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 12px;
-}
-
-.ping-card li {
+.flow-card h3 {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 10px 0 4px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dir);
 }
 
-.ping-card li i {
+.flow-card h3 i {
   width: 14px;
   height: 3px;
-  background: var(--neon);
   border-radius: 2px;
-  box-shadow: 0 0 8px var(--neon);
+  background: var(--dir);
+  box-shadow: 0 0 6px var(--dir);
 }
 
-.ping-card li span {
-  margin-left: auto;
-  font: 12px ui-monospace, Menlo, monospace;
+.flow-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.flow-card li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 1px 0;
+  font-size: 12px;
+  color: var(--neon);
+}
+
+.flow-card li b {
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-card .muted {
+  margin: 8px 0 0;
+  font-size: 11px;
   color: var(--muted);
-}
-
-@keyframes ping-card {
-  0% {
-    opacity: 0;
-    transform: translateX(-10px);
-  }
-  3%,
-  92% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ping-card {
-    animation: none;
-  }
 }
 
 /* Guided tour */
@@ -1038,12 +1208,6 @@ kbd {
 
 .top-bar nav button[aria-pressed="true"] {
   border-color: #ffc233;
-}
-
-/* The sonar summary moves aside while the tour card is up. */
-.tour-card ~ .ping-card {
-  left: 354px;
-  top: 98px;
 }
 
 .info-panel .rooms li.read {

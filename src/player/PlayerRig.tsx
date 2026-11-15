@@ -9,7 +9,7 @@ import { useGame, type LoadedWorld, type TravelRequest } from "../game/store";
 import { inDoorway, INTERIOR, terminalNear, type InteriorPlan } from "../world/interiorPlan";
 import { LAYOUT } from "../world/layout";
 import { sharedUniforms } from "../world/shared";
-import { pickStream, rideDuration, ridePoint } from "../world/streamNet";
+import { heightGrid, pickStream, planRide, reversed } from "../world/streamNet";
 import {
   altitudeDistance,
   CAMERA,
@@ -47,6 +47,8 @@ interface Flight {
   duration: number;
   elapsed: number;
   mode: "travel" | "ride";
+  /** Ground point to turn towards on arrival. */
+  face?: { x: number; z: number };
 }
 
 /** Coming this close to a building switches its lights on. */
@@ -124,6 +126,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
     () => viewLimits(world.layout.bounds, size.width / size.height),
     [world, size],
   );
+  const grid = useMemo(() => heightGrid(world.layout), [world]);
   const limitsRef = useRef(limits);
   limitsRef.current = limits;
 
@@ -251,14 +254,6 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (e.code === "KeyG" && game.selectedId) game.goToBuilding(game.selectedId);
       if (e.code === "KeyM") game.zoomTo(game.mapView ? CAMERA.streetDistance : Infinity);
       if (e.code === "KeyT" && !game.mapView) game.rideNow();
-      if (e.code === "KeyR") {
-        // On the map the picked building pings; on the street, the one in view.
-        const target = game.mapView
-          ? (game.selectedId ?? aim(4000))
-          : (aim(900) ?? game.atBuildingId ?? game.selectedId);
-        if (target) game.pingFrom(target);
-        else game.missAim();
-      }
     };
     const onKeyUp = (e: KeyboardEvent) => keys.current.delete(e.code);
     const onBlur = () => keys.current.clear();
@@ -338,31 +333,39 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
         r.pitch = CAMERA.defaultPitch;
       }
     };
-    const startRide = (index: number) => {
+    const startRide = (index: number, reverse: boolean) => {
       const r = rigRef.current!;
-      const stream = world.streams.list[index];
-      if (!stream || r.flight || r.inside) return;
+      const base = world.streams.list[index];
+      if (!base || r.inside) return;
+      // A ride replaces a flight still under way (a click in the panel mid-dive).
+      if (r.flight?.mode === "ride") return;
+      const stream = reverse ? reversed(base) : base;
+      const targetId = reverse ? base.link.source : base.link.target;
+      const lot = world.layout.lots.get(targetId);
+      if (!lot) return;
       const from = { x: r.player.x, y: r.player.y, z: r.player.z };
-      r.flight = { point: (s) => ridePoint(stream, from, s), duration: rideDuration(stream), elapsed: 0, mode: "ride" };
+      const plan = planRide(stream, from, lot, grid);
+      r.flight = { point: plan.point, duration: plan.duration, elapsed: 0, mode: "ride", face: plan.face };
       // Look along the stream, a little from above, to watch the city pass.
       r.yawGoal = yawToward(stream.from.x, stream.from.z, stream.to.x, stream.to.z);
       r.pitch = 0.3;
       r.intro = false;
+      r.wantDistance = Math.min(r.wantDistance, CAMERA.streetDistance * 1.5);
       useGame.setState({ ridingStream: index, rideStream: null });
-      bus.emit("rode-stream", { sourceId: stream.link.source, targetId: stream.link.target, type: stream.type });
+      bus.emit("rode-stream", { sourceId: base.link.source, targetId: base.link.target, type: base.type });
     };
     return useGame.subscribe((state, previous) => {
       const r = rigRef.current!;
       if (state.interior !== previous.interior) syncInterior(state.interior);
       if (state.travel && state.travel !== previous.travel) startFlight(state.travel);
-      if (state.ride && state.ride !== previous.ride) startRide(state.ride.stream);
+      if (state.ride && state.ride !== previous.ride) startRide(state.ride.stream, state.ride.reverse);
       if (state.zoom && state.zoom !== previous.zoom) {
         const lim = limitsRef.current;
         r.wantDistance = clamp(state.zoom.distance, lim.minDistance, lim.maxDistance);
         r.intro = false;
       }
     });
-  }, [colliders, world]);
+  }, [colliders, world, grid]);
 
   const input = useRef<PlayerInput>({ moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false });
 
@@ -413,6 +416,10 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
         p.vx = p.vy = p.vz = 0;
         p.airTime = 0;
         r.sinceNearCheck = 1;
+        if (f.face) {
+          r.yawGoal = yawToward(p.x, p.z, f.face.x, f.face.z);
+          r.pitch = CAMERA.defaultPitch;
+        }
         if (f.mode === "ride") useGame.setState({ ridingStream: null });
       }
     } else {

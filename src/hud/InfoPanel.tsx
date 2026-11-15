@@ -1,64 +1,128 @@
-// Details of the selected building: what the file is, what is inside it and
-// which other buildings it is connected to.
-import { useMemo } from "react";
+// Details of the inspected building: what the file is, what is inside it and
+// which other buildings it is connected to. Connections are split by meaning
+// (uses, used by, documentation, setup, related), coloured like the beams in
+// the city, and grouped by district when there are many.
+import { useMemo, useState } from "react";
+import { connectionsOf, groupByDistrict, otherEnd, type ConnectionSection } from "../graph/connections";
 import type { Link } from "../graph/model";
 import { useGame, type LoadedWorld } from "../game/store";
-import { neonColor } from "../world/palette";
-import { dominantType, edgeColor } from "../world/streamNet";
+import { LINK_COLORS, neonColor } from "../world/palette";
+import { typesText } from "../world/streamNet";
 
 const MAX_ROOMS = 14;
-const MAX_LINKS = 12;
+/** A section with more links than this is grouped by district. */
+const GROUP_FROM = 7;
+/** Links shown per district group before "more". */
+const PER_GROUP = 4;
+/** Links shown in a section that is not grouped, before "more". */
+const FLAT = 12;
 
-const typesOf = (link: Link) => Object.keys(link.types).join(", ");
+const sectionColor = (section: ConnectionSection) =>
+  section.kind !== "uses" ? LINK_COLORS.other : section.direction === "out" ? LINK_COLORS.out : LINK_COLORS.in;
+
+function LinkRow({ world, id, link }: { world: LoadedWorld; id: string; link: Link }) {
+  const select = useGame((s) => s.select);
+  const rideStreamFrom = useGame((s) => s.rideStreamFrom);
+  const riding = useGame((s) => s.ridingStream !== null);
+  const other = world.model.buildings.get(otherEnd(link, id))!;
+  const stream = world.streams.byLink.get(link);
+  return (
+    <li>
+      <button type="button" className="link-name" title={other.node.filePath ?? other.id} onClick={() => select(other.id)}>
+        {other.label}
+        <small>{typesText(link)}</small>
+      </button>
+      {stream !== undefined && (
+        <button
+          type="button"
+          className="ride"
+          title={`Ride the stream to ${other.label}`}
+          aria-label={`Ride the stream to ${other.label}`}
+          disabled={riding}
+          // Riding back along a "used by" link goes from the target to the source.
+          onClick={() => rideStreamFrom(stream, link.target === id)}
+        >
+          ⤳
+        </button>
+      )}
+    </li>
+  );
+}
+
+function Section({ world, id, section }: { world: LoadedWorld; id: string; section: ConnectionSection }) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const expand = (key: string) => setOpen(new Set([...open, key]));
+  const groups = useMemo(() => groupByDistrict(world.model, id, section.links), [world, id, section]);
+  const grouped = section.links.length >= GROUP_FROM && groups.length > 1;
+  const district = (districtId: string) => world.layout.districts.find((d) => d.id === districtId);
+
+  const list = (links: Link[], key: string, limit: number) => {
+    const all = open.has(key);
+    const shown = all ? links : links.slice(0, limit);
+    return (
+      <>
+        <ul className="links">
+          {shown.map((link) => (
+            <LinkRow key={otherEnd(link, id)} world={world} id={id} link={link} />
+          ))}
+        </ul>
+        {links.length > shown.length && (
+          <button type="button" className="more" onClick={() => expand(key)}>
+            {links.length - shown.length} more
+          </button>
+        )}
+      </>
+    );
+  };
+
+  return (
+    <section className="connections" style={{ "--dir": sectionColor(section) } as React.CSSProperties}>
+      <h3>
+        <i aria-hidden="true" />
+        {section.title} <span>{section.links.length}</span>
+      </h3>
+      {grouped ? (
+        <>
+          <p className="spread">
+            {groups.map((g) => (
+              <span key={g.districtId} style={{ "--neon": neonColor(district(g.districtId)?.colorIndex ?? 0) } as React.CSSProperties}>
+                {g.links.length} {district(g.districtId)?.name}
+              </span>
+            ))}
+          </p>
+          {groups.map((g) => (
+            <div key={g.districtId} className="district-group">
+              <h4 style={{ "--neon": neonColor(district(g.districtId)?.colorIndex ?? 0) } as React.CSSProperties}>
+                {district(g.districtId)?.name} <span>{g.links.length}</span>
+              </h4>
+              {list(g.links, g.districtId, PER_GROUP)}
+            </div>
+          ))}
+        </>
+      ) : (
+        list(section.links, "all", FLAT)
+      )}
+    </section>
+  );
+}
 
 export function InfoPanel({ world }: { world: LoadedWorld }) {
   const selectedId = useGame((s) => s.selectedId);
   const select = useGame((s) => s.select);
   const goToBuilding = useGame((s) => s.goToBuilding);
-  const pingFrom = useGame((s) => s.pingFrom);
   const enter = useGame((s) => s.enter);
   const seen = useGame((s) => s.seen);
   const insideId = useGame((s) => s.interior?.buildingId ?? null);
   const visited = useGame((s) => (selectedId ? s.visited.has(selectedId) : false));
   const { model, layout } = world;
   const building = selectedId ? model.buildings.get(selectedId) : undefined;
-
-  const links = useMemo(() => {
-    if (!selectedId) return { out: [], in: [] };
-    const byWeight = (a: Link, b: Link) => b.weight - a.weight;
-    return {
-      out: model.links.filter((l) => l.source === selectedId).sort(byWeight),
-      in: model.links.filter((l) => l.target === selectedId).sort(byWeight),
-    };
-  }, [model, selectedId]);
+  const sections = useMemo(() => (selectedId ? connectionsOf(model, selectedId) : []), [model, selectedId]);
 
   if (!building) return null;
   const district = layout.districts.find((d) => d.id === building.districtId);
   const node = building.node;
   const rooms = building.rooms.filter((r) => r.depth === 1);
-
-  const linkList = (title: string, items: Link[], end: "source" | "target") =>
-    items.length > 0 && (
-      <section>
-        <h3>
-          {title} <span>{items.length}</span>
-        </h3>
-        <ul className="links">
-          {items.slice(0, MAX_LINKS).map((link) => {
-            const other = model.buildings.get(link[end])!;
-            return (
-              <li key={other.id}>
-                <button type="button" onClick={() => select(other.id)}>
-                  {other.node.name}
-                  <small style={{ color: edgeColor(dominantType(link)) }}>{typesOf(link)}</small>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        {items.length > MAX_LINKS && <p className="muted">and {items.length - MAX_LINKS} more</p>}
-      </section>
-    );
+  const others = sections.filter((s) => s.kind !== "uses").reduce((sum, s) => sum + s.links.length, 0);
 
   return (
     <aside
@@ -73,18 +137,32 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
           {node.type}
           {building.landmark && " · landmark"}
         </p>
-        <h2>{node.name}</h2>
+        <h2>{building.label}</h2>
         {node.filePath && <p className="path">{node.filePath}</p>}
         <button type="button" className="go" onClick={() => goToBuilding(building.id)}>
           Fly there <kbd>G</kbd>
-        </button>
-        <button type="button" className="go" onClick={() => pingFrom(building.id)}>
-          Ping <kbd>R</kbd>
         </button>
         <button type="button" className="go" disabled={insideId === building.id} onClick={() => enter(building.id)}>
           Go inside
         </button>
       </header>
+
+      <p className="direction-key">
+        <span style={{ "--dir": LINK_COLORS.out } as React.CSSProperties}>
+          <i aria-hidden="true" />
+          Uses <b>{building.fanOut}</b>
+        </span>
+        <span style={{ "--dir": LINK_COLORS.in } as React.CSSProperties}>
+          <i aria-hidden="true" />
+          Used by <b>{building.fanIn}</b>
+        </span>
+        {others > 0 && (
+          <span style={{ "--dir": LINK_COLORS.other } as React.CSSProperties}>
+            <i aria-hidden="true" />
+            Docs, setup, related <b>{others}</b>
+          </span>
+        )}
+      </p>
 
       <dl className="facts">
         <div>
@@ -105,12 +183,6 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
           <dt>Visited</dt>
           <dd>{visited ? "Yes, lights on" : "Not yet"}</dd>
         </div>
-        <div>
-          <dt>Used by / uses</dt>
-          <dd>
-            {building.fanIn} / {building.fanOut}
-          </dd>
-        </div>
       </dl>
 
       {node.summary && <p className="summary">{node.summary}</p>}
@@ -121,6 +193,11 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
           ))}
         </ul>
       )}
+
+      {/* Keyed by building, so a section's "more" resets when another building is inspected. */}
+      {sections.map((section) => (
+        <Section key={`${building.id}:${section.key}`} world={world} id={building.id} section={section} />
+      ))}
 
       {rooms.length > 0 && (
         <section>
@@ -137,9 +214,6 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
           {rooms.length > MAX_ROOMS && <p className="muted">and {rooms.length - MAX_ROOMS} more</p>}
         </section>
       )}
-
-      {linkList("Uses", links.out, "target")}
-      {linkList("Used by", links.in, "source")}
     </aside>
   );
 }

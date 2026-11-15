@@ -1,11 +1,13 @@
 // Radar minimap: the city around the player, turned so that "up" is where the
 // camera looks. Shows district names, the waypoint and flight instruments.
 import { useEffect, useMemo, useRef } from "react";
+import { linkedBuildings, type LinkedBuilding } from "../graph/connections";
 import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
 import type { MoveMode } from "../player/physics";
 import { LAYOUT } from "../world/layout";
-import { neonColor } from "../world/palette";
+import { LABELLED } from "../world/LinkLabels";
+import { LINK_COLORS, neonColor } from "../world/palette";
 
 const SIZE = 196;
 const RADIUS = SIZE / 2;
@@ -104,6 +106,8 @@ export function Radar({ world }: { world: LoadedWorld }) {
     let frame = 0;
     let tick = 0;
     let lastText = "";
+    let linkedFor: string | null = null;
+    let linked: LinkedBuilding[] = [];
 
     const draw = () => {
       frame = requestAnimationFrame(draw);
@@ -151,8 +155,33 @@ export function Radar({ world }: { world: LoadedWorld }) {
         ctx.fillText(text, x, y);
       }
 
-      // Waypoint: pinned to the rim when it is out of range.
       const { selectedId } = useGame.getState();
+      // Buildings linked to the inspected one: the labelled ones are pinned
+      // to the rim when out of range, the rest show only when in range.
+      if (linkedFor !== selectedId) {
+        linkedFor = selectedId;
+        linked = selectedId ? linkedBuildings(world.model, selectedId) : [];
+      }
+      for (let i = linked.length - 1; i >= 0; i--) {
+        const item = linked[i];
+        const other = world.layout.lots.get(item.id);
+        if (!other) continue;
+        let [x, y] = project(other.x + other.w / 2, other.z + other.d / 2);
+        const distance = Math.hypot(x, y);
+        const rim = RADIUS - 7;
+        const labelled = i < LABELLED;
+        if (distance > rim) {
+          if (!labelled) continue;
+          x *= rim / distance;
+          y *= rim / distance;
+        }
+        ctx.beginPath();
+        ctx.arc(x, y, labelled ? 3.2 : 2, 0, Math.PI * 2);
+        ctx.fillStyle = LINK_COLORS[item.direction];
+        ctx.fill();
+      }
+
+      // Waypoint: pinned to the rim when it is out of range.
       const lot = selectedId ? world.layout.lots.get(selectedId) : undefined;
       if (lot) {
         let [x, y] = project(lot.x + lot.w / 2, lot.z + lot.d / 2);

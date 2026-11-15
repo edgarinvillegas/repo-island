@@ -1,12 +1,20 @@
 // Data traffic: one ribbon per link, arcing from roof to roof. Normally only
-// the light pulses travelling along it are visible; the ribbon itself glows
-// when its building is selected, stood at, ridden from or pinged. All motion
-// happens in the shader, so the whole network costs one draw call.
+// the light pulses travelling along "uses" links show, and only around the
+// player at street level; on the map the district flows take over. The
+// ribbon itself glows when its building is inspected, stood at or ridden,
+// coloured by direction: warm for what the building uses, cool for what uses
+// it. All motion happens in the shader, so the whole network costs one draw call.
+import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { useGame, type LoadedWorld } from "../game/store";
+import { live } from "../player/live";
+import { LINK_COLORS } from "./palette";
 import { OUTPUT, sharedUniforms } from "./shared";
 import { PING, pingFrom } from "./streamNet";
+
+/** Ambient traffic shows within this distance of the player and fades out beyond. */
+export const TRAFFIC = { near: 260, far: 480 };
 
 const SEGMENTS = 40;
 const NEVER = 1e9;
@@ -17,16 +25,27 @@ const vertexShader = /* glsl */ `
   /** x: rise of the arc, y: its length, z: random 0..1. */
   attribute vec3 aShape;
   attribute vec3 aColor;
+  /** 1 for "uses" links, which carry ambient traffic; 0 for the rest. */
+  attribute float aTraffic;
+  /** Colour while in focus, by direction. */
+  attribute vec3 aFocusColor;
   /** Steady glow, set while the stream's building is in focus. */
   attribute float aGlow;
   /** Start and end time of a sonar highlight. */
   attribute vec2 aPing;
   uniform float uTime;
+  uniform vec3 uPlayer;
+  /** 0 at street level, 1 on the map. */
+  uniform float uMap;
+  /** 1 while a building is inspected: the rest of the traffic steps back. */
+  uniform float uFocus;
   varying float vT;
   varying float vSide;
   varying vec3 vColor;
+  varying vec3 vFocusColor;
   varying vec3 vShape;
   varying float vGlow;
+  varying float vAmbient;
   varying float vFog;
 
   void main() {
@@ -47,6 +66,9 @@ const vertexShader = /* glsl */ `
     vT = t;
     vSide = position.y;
     vColor = aColor;
+    vFocusColor = aFocusColor;
+    float near = 1.0 - smoothstep(${TRAFFIC.near.toFixed(1)}, ${TRAFFIC.far.toFixed(1)}, distance(p.xz, uPlayer.xz));
+    vAmbient = aTraffic * near * (1.0 - uMap) * (1.0 - 0.6 * uFocus);
     vShape = aShape;
     vGlow = glow;
     vFog = range;
@@ -60,8 +82,10 @@ const fragmentShader = /* glsl */ `
   varying float vT;
   varying float vSide;
   varying vec3 vColor;
+  varying vec3 vFocusColor;
   varying vec3 vShape;
   varying float vGlow;
+  varying float vAmbient;
   varying float vFog;
 
   void main() {
@@ -71,7 +95,7 @@ const fragmentShader = /* glsl */ `
     float cycle = travel + 5.0 + 22.0 * fract(vShape.z * 7.31);
     float head = mod(uTime + vShape.z * cycle, cycle) / travel;
     float behind = (head - vT) * len;
-    float pulse = behind > 0.0 ? exp(-behind / 12.0) : exp(behind / 1.2);
+    float pulse = (behind > 0.0 ? exp(-behind / 12.0) : exp(behind / 1.2)) * vAmbient;
 
     // In focus: the whole ribbon shows, with dashes flowing towards the target.
     float flow = pow(fract(uTime * 1.6 - vT * len / 26.0), 3.0);
@@ -81,7 +105,8 @@ const fragmentShader = /* glsl */ `
     float ends = smoothstep(0.0, 0.02, vT) * smoothstep(1.0, 0.98, vT);
     float strength = (pulse * 1.2 + line) * across * ends;
     if (strength < 0.004) discard;
-    vec3 color = mix(vColor, vec3(1.0), 0.35 * pulse + 0.2 * vGlow * flow) * strength;
+    vec3 hue = mix(vColor, vFocusColor, step(0.01, vGlow));
+    vec3 color = mix(hue, vec3(1.0), 0.35 * pulse + 0.2 * vGlow * flow) * strength;
     float d = vFog * uFogDensity;
     gl_FragColor = vec4(color * exp(-d * d), 1.0);
     ${OUTPUT}
@@ -90,7 +115,9 @@ const fragmentShader = /* glsl */ `
 
 interface StreamMesh {
   mesh: THREE.Mesh;
+  material: THREE.ShaderMaterial;
   glow: THREE.InstancedBufferAttribute;
+  focusColor: THREE.InstancedBufferAttribute;
   ping: THREE.InstancedBufferAttribute;
 }
 
@@ -112,6 +139,7 @@ function buildMesh(world: LoadedWorld): StreamMesh {
   const end = new Float32Array(list.length * 3);
   const shape = new Float32Array(list.length * 3);
   const colors = new Float32Array(list.length * 3);
+  const traffic = new Float32Array(list.length);
   const color = new THREE.Color();
   list.forEach((stream, i) => {
     start.set([stream.from.x, stream.from.y, stream.from.z], i * 3);
@@ -120,20 +148,30 @@ function buildMesh(world: LoadedWorld): StreamMesh {
     shape.set([stream.rise, stream.length, (i * 0.618034) % 1], i * 3);
     color.set(stream.color);
     colors.set([color.r, color.g, color.b], i * 3);
+    traffic[i] = stream.kind === "uses" ? 1 : 0;
   });
   const glow = new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1);
+  const focusColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
   const ping = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 2).fill(NEVER), 2);
   geometry.setAttribute("aStart", new THREE.InstancedBufferAttribute(start, 3));
   geometry.setAttribute("aEnd", new THREE.InstancedBufferAttribute(end, 3));
   geometry.setAttribute("aShape", new THREE.InstancedBufferAttribute(shape, 3));
   geometry.setAttribute("aColor", new THREE.InstancedBufferAttribute(colors, 3));
+  geometry.setAttribute("aTraffic", new THREE.InstancedBufferAttribute(traffic, 1));
+  geometry.setAttribute("aFocusColor", focusColor);
   geometry.setAttribute("aGlow", glow);
   geometry.setAttribute("aPing", ping);
 
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
-    uniforms: { uTime: sharedUniforms.uTime, uFogDensity: sharedUniforms.uFogDensity },
+    uniforms: {
+      uTime: sharedUniforms.uTime,
+      uFogDensity: sharedUniforms.uFogDensity,
+      uPlayer: { value: new THREE.Vector3() },
+      uMap: { value: 0 },
+      uFocus: { value: 0 },
+    },
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -144,7 +182,7 @@ function buildMesh(world: LoadedWorld): StreamMesh {
   mesh.frustumCulled = false;
   mesh.raycast = () => {};
   mesh.renderOrder = 5;
-  return { mesh, glow, ping };
+  return { mesh, material, glow, focusColor, ping };
 }
 
 export function Streams({ world }: { world: LoadedWorld }) {
@@ -153,6 +191,7 @@ export function Streams({ world }: { world: LoadedWorld }) {
   const atBuildingId = useGame((s) => s.atBuildingId);
   const rideStream = useGame((s) => s.rideStream);
   const ridingStream = useGame((s) => s.ridingStream);
+  const ridingBack = useGame((s) => s.ride?.reverse ?? false);
   const mapView = useGame((s) => s.mapView);
   const ping = useGame((s) => s.ping);
 
@@ -164,23 +203,43 @@ export function Streams({ world }: { world: LoadedWorld }) {
     [streams],
   );
 
+  useFrame(() => {
+    const u = streams.material.uniforms;
+    u.uPlayer.value.set(live.x, live.y, live.z);
+    u.uMap.value = live.map;
+    const goal = useGame.getState().selectedId ? 1 : 0;
+    u.uFocus.value += (goal - u.uFocus.value) * 0.1;
+  });
+
   useEffect(() => {
-    const { out, in: into } = world.streams;
+    const { out, in: into, list } = world.streams;
     const values = streams.glow.array as Float32Array;
+    const colors = streams.focusColor.array as Float32Array;
     values.fill(0);
-    const raise = (indices: number[] | undefined, level: number) => {
-      for (const index of indices ?? []) values[index] = Math.max(values[index], level);
+    const color = new THREE.Color();
+    const raise = (indices: number[] | undefined, level: number, direction: "out" | "in") => {
+      for (const index of indices ?? []) {
+        const uses = list[index].kind === "uses";
+        // Documentation, setup and loose links stay quieter than real dependencies.
+        const wanted = uses ? level : level * 0.55;
+        if (wanted <= values[index]) continue;
+        values[index] = wanted;
+        color.set(uses ? LINK_COLORS[direction] : LINK_COLORS.other);
+        colors.set([color.r, color.g, color.b], index * 3);
+      }
     };
     if (selectedId) {
-      raise(out.get(selectedId), 0.55);
-      raise(into.get(selectedId), 0.55);
+      const level = mapView ? 0.8 : 0.55;
+      raise(out.get(selectedId), level, "out");
+      raise(into.get(selectedId), level, "in");
     }
     // At a building, the streams that can be ridden from it show up.
-    if (atBuildingId && !mapView) raise(out.get(atBuildingId), 0.3);
-    if (rideStream !== null && !mapView) raise([rideStream], 1);
-    if (ridingStream !== null) raise([ridingStream], 1.2);
+    if (atBuildingId && !mapView) raise(out.get(atBuildingId), 0.3, "out");
+    if (rideStream !== null && !mapView) raise([rideStream], 1, "out");
+    if (ridingStream !== null) raise([ridingStream], 1.2, ridingBack ? "in" : "out");
     streams.glow.needsUpdate = true;
-  }, [streams, world, selectedId, atBuildingId, rideStream, ridingStream, mapView]);
+    streams.focusColor.needsUpdate = true;
+  }, [streams, world, selectedId, atBuildingId, rideStream, ridingStream, ridingBack, mapView]);
 
   useEffect(() => {
     const result = ping ? pingFrom(world.streams, world.layout, ping.buildingId) : null;

@@ -22,3 +22,15 @@ export const SKY = {
   zenith: "#02030c",
   horizon: "#3a0f55",
 };
+
+/**
+ * Colours of an inspected building's connections, shared by the beams, the
+ * labels, the radar and the details panel: warm for what it uses, cool for
+ * what uses it. Documentation, setup and loose links share a muted violet.
+ */
+export const LINK_COLORS = {
+  out: "#ff9445",
+  in: "#3fe3ff",
+  both: "#fff1d6",
+  other: "#9b8cff",
+} as const;

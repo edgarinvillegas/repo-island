@@ -21,7 +21,9 @@ export interface Building {
   /** Source lines covered, best effort (0 when the graph gives no ranges). */
   lines: number;
   complexity: Complexity;
-  /** Number of distinct other buildings that link to this one. */
+  /** Shortest end of the file path that tells it apart from same-named buildings. */
+  label: string;
+  /** Number of distinct other buildings that use this one ("uses" links only). */
   fanIn: number;
   fanOut: number;
   landmark: boolean;
@@ -42,6 +44,32 @@ export interface District {
   buildingCount: number;
 }
 
+/**
+ * What a link means. "uses": the source needs the target to work (imports,
+ * calls, depends_on and any edge type not listed below). "docs": the source
+ * documents the target. "ops": the source configures, deploys or provisions
+ * the target. "related": a loose, undirected association.
+ */
+export type LinkKind = "uses" | "docs" | "ops" | "related";
+
+const KIND_OF_TYPE: Record<string, LinkKind> = {
+  documents: "docs",
+  describes: "docs",
+  documented_by: "docs",
+  configures: "ops",
+  deploys: "ops",
+  provisions: "ops",
+  builds: "ops",
+  related: "related",
+  related_to: "related",
+  similar_to: "related",
+};
+
+/** Kind of a single edge type. Unknown types count as "uses". */
+export const kindOfType = (type: string): LinkKind => KIND_OF_TYPE[type] ?? "uses";
+
+const KIND_RANK: LinkKind[] = ["uses", "docs", "ops", "related"];
+
 /** All non-containment edges between two buildings, merged. */
 export interface Link {
   source: string;
@@ -49,6 +77,15 @@ export interface Link {
   /** Edge type to number of underlying edges. */
   types: Record<string, number>;
   weight: number;
+  /** The strongest meaning among the types: any "uses" edge makes it a "uses" link. */
+  kind: LinkKind;
+}
+
+/** Kind of a link from its edge types. */
+export function linkKind(types: Record<string, number>): LinkKind {
+  let best = KIND_RANK.length - 1;
+  for (const type of Object.keys(types)) best = Math.min(best, KIND_RANK.indexOf(kindOfType(type)));
+  return KIND_RANK[best];
 }
 
 export interface WorldModel {
@@ -96,6 +133,36 @@ function buildParents(graph: KnowledgeGraph): Map<string, string> {
     if (!cycle) parent.set(edge.target, edge.source);
   }
   return parent;
+}
+
+/**
+ * Gives each building the shortest end of its path that no other building
+ * shares: "route.ts" when it is the only one, "chat/route.ts" or
+ * "audit/[id]/route.ts" when there are several.
+ */
+function assignLabels(buildings: Map<string, Building>): void {
+  const byName = new Map<string, Building[]>();
+  for (const b of buildings.values()) {
+    const list = byName.get(b.node.name) ?? [];
+    list.push(b);
+    byName.set(b.node.name, list);
+  }
+  for (const group of byName.values()) {
+    if (group.length === 1) continue;
+    const parts = group.map((b) => (b.node.filePath ?? b.id).split("/").filter(Boolean));
+    group.forEach((b, i) => {
+      const own = parts[i];
+      for (let take = 1; take <= own.length; take++) {
+        const tail = own.slice(-take).join("/");
+        const clash = parts.some((other, j) => j !== i && other.slice(-take).join("/") === tail);
+        if (!clash || take === own.length) {
+          // A path that does not end in the node's name keeps the name in front.
+          b.label = tail.endsWith(b.node.name) ? tail : `${b.node.name} · ${tail}`;
+          break;
+        }
+      }
+    });
+  }
 }
 
 export function buildModel(graph: KnowledgeGraph): WorldModel {
@@ -174,6 +241,7 @@ export function buildModel(graph: KnowledgeGraph): WorldModel {
       rooms,
       lines,
       complexity: node.complexity,
+      label: node.name,
       fanIn: 0,
       fanOut: 0,
       landmark: false,
@@ -222,7 +290,7 @@ export function buildModel(graph: KnowledgeGraph): WorldModel {
     const key = `${source}\u0000${target}`;
     let link = linkMap.get(key);
     if (!link) {
-      link = { source, target, types: {}, weight: 0 };
+      link = { source, target, types: {}, weight: 0, kind: "related" };
       linkMap.set(key, link);
     }
     link.types[edge.type] = (link.types[edge.type] ?? 0) + 1;
@@ -230,9 +298,12 @@ export function buildModel(graph: KnowledgeGraph): WorldModel {
   }
   const links = [...linkMap.values()];
   for (const link of links) {
+    link.kind = linkKind(link.types);
+    if (link.kind !== "uses") continue;
     buildings.get(link.target)!.fanIn++;
     buildings.get(link.source)!.fanOut++;
   }
+  assignLabels(buildings);
 
   // Landmarks: the most depended-on buildings (about 5%, between 1 and 8).
   const ranked = [...buildings.values()]

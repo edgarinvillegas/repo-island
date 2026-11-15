@@ -54,6 +54,11 @@ export function DistrictLabels({ world }: { world: LoadedWorld }) {
             else elements.delete(label.id);
           }}
           onClick={() => useGame.getState().goToDistrict(label.id)}
+          // On the map, pointing at a district shows only its flows.
+          onPointerEnter={() => useGame.getState().focusDistrict(label.id)}
+          onPointerLeave={() => useGame.getState().focusDistrict(null)}
+          onFocus={() => useGame.getState().focusDistrict(label.id)}
+          onBlur={() => useGame.getState().focusDistrict(null)}
         >
           {label.name}
           <small>{label.count} buildings</small>

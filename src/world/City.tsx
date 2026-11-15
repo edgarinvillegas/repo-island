@@ -1,10 +1,12 @@
 // Every building in one instanced draw call. A custom shader paints lit
 // windows, neon roof trims and the hover/selection glow. Buildings stay dark
-// until the player has visited them; a sonar ping makes connected ones flare.
-import type { ThreeEvent } from "@react-three/fiber";
+// until the player has visited them; inspecting one makes connected ones
+// flare, and on the map everything else steps back.
+import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useGame, type LoadedWorld } from "../game/store";
+import { live } from "../player/live";
 import { buildingParts } from "./buildings";
 import { neonColor } from "./palette";
 import { FOG_PARS, HASH, OUTPUT, sharedUniforms } from "./shared";
@@ -23,6 +25,8 @@ const vertexShader = /* glsl */ `
   attribute float aLitAt;
   /** rgb: colour of the sonar flare, a: time it starts. */
   attribute vec4 aPing;
+  /** 1 for the inspected building and those connected to it. */
+  attribute float aLinked;
   uniform float uTime;
   uniform float uPingEnd;
   uniform float uSelected;
@@ -37,8 +41,10 @@ const vertexShader = /* glsl */ `
   varying float vHovered;
   varying float vLitAge;
   varying vec4 vPing;
+  varying float vLinked;
 
   void main() {
+    vLinked = aLinked;
     vLitAge = uTime - aLitAt;
     float flare = smoothstep(0.0, 0.25, uTime - aPing.a) * (1.0 - smoothstep(uPingEnd, uPingEnd + 1.5, uTime));
     vPing = vec4(aPing.rgb, flare);
@@ -67,6 +73,9 @@ const fragmentShader = /* glsl */ `
   varying float vHovered;
   varying float vLitAge;
   varying vec4 vPing;
+  varying float vLinked;
+  /** 0..1: how far the buildings not connected to the inspected one step back. */
+  uniform float uDim;
   ${FOG_PARS}
   ${HASH}
 
@@ -146,8 +155,10 @@ const fragmentShader = /* glsl */ `
     float pulse = 0.75 + 0.25 * sin(uTime * 4.0);
     // Strong on the roof so it reads on the map; light on walls, which fill
     // the screen when the player stands in front of the building.
-    float wash = vNormal.y > 0.5 ? mix(0.1, 0.4, smoothstep(40.0, 220.0, near)) : 0.1;
+    // Standing on the roof, the wash fades out so the roof keeps its look.
+    float wash = vNormal.y > 0.5 ? 0.4 * smoothstep(30.0, 220.0, near) : 0.1;
     color = mix(color, vec3(1.0) * pulse + vColor * 0.6, vSelected * wash);
+    color *= 1.0 - 0.8 * uDim * (1.0 - vLinked);
 
     gl_FragColor = vec4(applyFog(color, vWorld), 1.0);
     ${OUTPUT}
@@ -165,6 +176,7 @@ interface CityMesh {
   instancesOf: Map<string, number[]>;
   litAt: THREE.InstancedBufferAttribute;
   ping: THREE.InstancedBufferAttribute;
+  linked: THREE.InstancedBufferAttribute;
 }
 
 function buildCity(world: LoadedWorld): CityMesh {
@@ -212,6 +224,8 @@ function buildCity(world: LoadedWorld): CityMesh {
   const ping = new THREE.InstancedBufferAttribute(new Float32Array(matrices.length * 4).fill(UNLIT), 4);
   geometry.setAttribute("aLitAt", litAt);
   geometry.setAttribute("aPing", ping);
+  const linked = new THREE.InstancedBufferAttribute(new Float32Array(matrices.length), 1);
+  geometry.setAttribute("aLinked", linked);
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
@@ -220,6 +234,7 @@ function buildCity(world: LoadedWorld): CityMesh {
       uSelected: { value: -1 },
       uHovered: { value: -1 },
       uPingEnd: { value: -UNLIT },
+      uDim: { value: 0 },
     },
   });
   const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
@@ -227,7 +242,7 @@ function buildCity(world: LoadedWorld): CityMesh {
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
   mesh.computeBoundingBox();
-  return { mesh, material, owner, indexOf, instancesOf, litAt, ping };
+  return { mesh, material, owner, indexOf, instancesOf, litAt, ping, linked };
 }
 
 export function City({ world }: { world: LoadedWorld }) {
@@ -295,6 +310,27 @@ export function City({ world }: { world: LoadedWorld }) {
     city.ping.needsUpdate = true;
     city.material.uniforms.uPingEnd.value = now + PING.hold;
   }, [city, world, ping]);
+
+  // Which buildings stay bright on the map while one is inspected.
+  useEffect(() => {
+    const values = city.linked.array as Float32Array;
+    values.fill(0);
+    const result = selectedId ? pingFrom(world.streams, world.layout, selectedId) : null;
+    if (result) {
+      for (const id of [result.sourceId, ...result.arrivals.keys()]) {
+        for (const instance of city.instancesOf.get(id) ?? []) values[instance] = 1;
+      }
+    }
+    city.linked.needsUpdate = true;
+  }, [city, world, selectedId]);
+
+  // On the map only: at street level the inspected building stays the
+  // waypoint while travelling, and a dimmed city would be dark most of the time.
+  useFrame((_, delta) => {
+    const u = city.material.uniforms.uDim;
+    const goal = live.map > 0.5 && useGame.getState().selectedId ? 1 : 0;
+    u.value += (goal - u.value) * (1 - Math.exp(-delta * 4));
+  });
 
   const ownerOf = (event: ThreeEvent<MouseEvent>) =>
     event.instanceId === undefined ? null : (city.owner[event.instanceId] ?? null);
