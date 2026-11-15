@@ -5,6 +5,7 @@
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { ROLES } from "../graph/role";
 import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
 import { buildingParts } from "./buildings";
@@ -27,6 +28,9 @@ const vertexShader = /* glsl */ `
   attribute vec4 aPing;
   /** 1 for the inspected building and those connected to it. */
   attribute float aLinked;
+  /** Index of the building's role: picks the wall style. */
+  attribute float aRole;
+  varying float vRole;
   uniform float uTime;
   uniform float uPingEnd;
   uniform float uSelected;
@@ -45,6 +49,7 @@ const vertexShader = /* glsl */ `
 
   void main() {
     vLinked = aLinked;
+    vRole = aRole;
     vLitAge = uTime - aLitAt;
     float flare = smoothstep(0.0, 0.25, uTime - aPing.a) * (1.0 - smoothstep(uPingEnd, uPingEnd + 1.5, uTime));
     vPing = vec4(aPing.rgb, flare);
@@ -74,6 +79,7 @@ const fragmentShader = /* glsl */ `
   varying float vLitAge;
   varying vec4 vPing;
   varying float vLinked;
+  varying float vRole;
   /** 0..1: how far the buildings not connected to the inspected one step back. */
   uniform float uDim;
   ${FOG_PARS}
@@ -119,13 +125,26 @@ const fragmentShader = /* glsl */ `
       bool alongZ = abs(vNormal.x) > 0.5;
       float u = alongZ ? vLocal.z : vLocal.x;
       float width = alongZ ? vSize.z : vSize.x;
-      float columns = max(1.0, floor(width / 2.8));
-      vec2 grid = vec2((u / width + 0.5) * columns, vWorld.y / 3.4);
+      // Wall style by role: 1 test, 2 docs, 3 config, 4 api, 5 ui, 6 data, 7 infra, 8 entry.
+      bool isTest = abs(vRole - 1.0) < 0.5;
+      bool isDocs = abs(vRole - 2.0) < 0.5;
+      bool isApi = abs(vRole - 4.0) < 0.5;
+      bool isUi = abs(vRole - 5.0) < 0.5;
+      bool isData = abs(vRole - 6.0) < 0.5;
+      bool isPlant = abs(vRole - 3.0) < 0.5 || abs(vRole - 7.0) < 0.5;
+      bool isEntry = abs(vRole - 8.0) < 0.5;
+      // UI: big panes. API: narrow slits. Docs: long shelves.
+      float paneWidth = isUi ? 5.6 : isApi ? 1.5 : isDocs ? 9.0 : 2.8;
+      float paneHeight = isUi ? 5.2 : isDocs ? 2.3 : 3.4;
+      float columns = max(1.0, floor(width / paneWidth));
+      vec2 grid = vec2((u / width + 0.5) * columns, vWorld.y / paneHeight);
       vec2 cell = floor(grid);
       vec2 f = fract(grid);
       float face = alongZ ? 17.0 : 53.0;
       float random = hash21(cell + seed * 97.0 + face);
       float litShare = mix(0.22, 0.6, hash21(vec2(seed * 31.0, face)));
+      // Glass fronts are mostly lit; bunkers, plants and tanks barely have windows.
+      litShare = isUi ? 0.85 : isPlant ? litShare * 0.3 : isData ? 0.0 : litShare;
       float lit = step(1.0 - litShare, random);
       float pane = smoothstep(0.1, 0.2, f.x) * smoothstep(0.9, 0.8, f.x)
                  * smoothstep(0.22, 0.32, f.y) * smoothstep(0.86, 0.76, f.y);
@@ -142,6 +161,19 @@ const fragmentShader = /* glsl */ `
       float band = smoothstep(vSize.y - 1.4, vSize.y - 1.0, vLocal.y);
       color += trim * band * (1.8 + landmark) * neon;
       color += vColor * 0.1 * exp(-vWorld.y * 0.5) * mix(0.3, 1.0, power);
+      float mark = mix(0.25, 1.0, power) * glare;
+      // Tanks: glowing hoops. Bunkers and plants: hazard stripes along the base.
+      if (isData) color += trim * smoothstep(0.12, 0.0, abs(fract(vWorld.y / 4.5) - 0.5)) * 0.6 * mark;
+      if (isPlant) {
+        float stripe = step(0.5, fract((u + vWorld.y) / 1.6));
+        color += vec3(1.0, 0.62, 0.1) * stripe * (1.0 - smoothstep(1.6, 1.9, vWorld.y)) * 0.8 * mark;
+      }
+      // Tests: cross-bracing. Entry points: a bright stripe up the middle of each wall.
+      if (isTest) {
+        float brace = min(abs(fract((u + vWorld.y) / 6.0) - 0.5), abs(fract((u - vWorld.y) / 6.0) - 0.5));
+        color += trim * smoothstep(0.035, 0.0, brace) * 0.55 * mark;
+      }
+      if (isEntry) color += trim * smoothstep(0.09, 0.04, abs(u / width)) * 1.4 * mark;
       // Sonar flare on walls: a bright band under the roof.
       color += vPing.rgb * vPing.a * band * 2.5;
     }
@@ -189,6 +221,7 @@ function buildCity(world: LoadedWorld): CityMesh {
   const owner: string[] = [];
   const colors: number[] = [];
   const info: number[] = [];
+  const roles: number[] = [];
   const matrices: THREE.Matrix4[] = [];
   const matrix = new THREE.Matrix4();
 
@@ -205,8 +238,9 @@ function buildCity(world: LoadedWorld): CityMesh {
       owner.push(lot.buildingId);
       colors.push(color.r, color.g, color.b);
       info.push(lot.seed, index, kind, lot.h / layout.maxHeight);
+      roles.push(ROLES.indexOf(building.role));
     };
-    for (const part of buildingParts(lot, building.complexity)) {
+    for (const part of buildingParts(lot, building.complexity, building.role)) {
       add(part.cx, part.cz, part.w, part.d, part.y, part.h, lot.landmark ? 1 : 0);
     }
     if (lot.landmark) {
@@ -220,6 +254,7 @@ function buildCity(world: LoadedWorld): CityMesh {
   const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   geometry.setAttribute("aColor", new THREE.InstancedBufferAttribute(new Float32Array(colors), 3));
   geometry.setAttribute("aInfo", new THREE.InstancedBufferAttribute(new Float32Array(info), 4));
+  geometry.setAttribute("aRole", new THREE.InstancedBufferAttribute(new Float32Array(roles), 1));
   const litAt = new THREE.InstancedBufferAttribute(new Float32Array(matrices.length).fill(UNLIT), 1);
   const ping = new THREE.InstancedBufferAttribute(new Float32Array(matrices.length * 4).fill(UNLIT), 4);
   geometry.setAttribute("aLitAt", litAt);

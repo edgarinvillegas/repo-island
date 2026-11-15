@@ -10,10 +10,12 @@ import { bus } from "./events";
 import {
   emptySave,
   loadSave,
+  markMode,
   markTourStep,
   markVisited,
   writeSave,
   type KeyValueStore,
+  type PlayMode,
   type SaveData,
 } from "./progress";
 import { buildTour, clampTourStep, tourAdvance, type TourPlan, type TourPosition } from "./tour";
@@ -22,6 +24,8 @@ export interface WorldInfo {
   name: string;
   path: string;
   available: boolean;
+  /** The project's source files can be read. */
+  hasSource?: boolean;
 }
 
 export interface LoadedWorld {
@@ -33,6 +37,14 @@ export interface LoadedWorld {
   flows: FlowNetwork;
   tour: TourPlan;
   warnings: string[];
+  /** The project's source files can be read through the dev server. */
+  hasSource: boolean;
+}
+
+/** The file open in the code viewer, and the function or class to show in it. */
+export interface CodeRequest {
+  buildingId: string;
+  nodeId: string | null;
 }
 
 /**
@@ -92,10 +104,12 @@ interface GameState {
   aimMisses: number;
   /** Buildings the player has been to: their lights are on. */
   visited: ReadonlySet<string>;
+  /** Directory block the player is in. */
+  blockId: string | null;
   /** Building the player is standing at or on. */
   atBuildingId: string | null;
-  /** Index of the outgoing stream the player is facing there, if any. */
-  rideStream: number | null;
+  /** The list of streams to ride is open. */
+  rideMenu: boolean;
   ride: RideRequest | null;
   /** Index of the stream being ridden right now. */
   ridingStream: number | null;
@@ -108,10 +122,17 @@ interface GameState {
   seen: ReadonlySet<string>;
   tourMode: TourMode;
   tourAt: TourPosition;
+  /** Free roam, or the game layer with missions. Saved per world. */
+  mode: PlayMode;
+  code: CodeRequest | null;
+  /** The file tree panel is open. */
+  filesOpen: boolean;
+  /** The legend of building shapes is open. */
+  legendOpen: boolean;
 
   fetchWorlds(): Promise<void>;
   openWorld(name: string): Promise<void>;
-  openGraph(name: string, raw: unknown): void;
+  openGraph(name: string, raw: unknown, hasSource?: boolean): void;
   closeWorld(): void;
   /** Inspects a building: marks it as the waypoint, opens its details and pings it. */
   select(buildingId: string | null): void;
@@ -125,9 +146,15 @@ interface GameState {
   /** Switches the lights on in buildings the player has reached. */
   visit(buildingIds: string[]): void;
   arriveAt(buildingId: string | null): void;
-  setRideStream(stream: number | null): void;
-  /** Rides the stream the player is facing. */
-  rideNow(): void;
+  enterBlock(blockId: string | null): void;
+  /** Opens or closes the numbered list of streams to ride. */
+  toggleRideMenu(open?: boolean): void;
+  setMode(mode: PlayMode): void;
+  /** Opens a building's source in the code viewer, at a function or class if given. */
+  openCode(buildingId: string, nodeId?: string | null): void;
+  closeCode(): void;
+  toggleFiles(): void;
+  toggleLegend(): void;
   /** Rides a stream from wherever the player is; `reverse` goes target to source. */
   rideStreamFrom(stream: number, reverse: boolean): void;
   focusDistrict(districtId: string | null): void;
@@ -181,8 +208,10 @@ const fresh = {
   travel: null,
   zoom: null,
   aimMisses: 0,
+  blockId: null,
   atBuildingId: null,
-  rideStream: null,
+  rideMenu: false,
+  code: null,
   ride: null,
   ridingStream: null,
   ping: null,
@@ -222,6 +251,9 @@ export const useGame = create<GameState>((set, get) => ({
   seen: new Set<string>(),
   tourMode: "off",
   tourAt: TOUR_BEGIN,
+  mode: "explore",
+  filesOpen: false,
+  legendOpen: false,
   ...fresh,
 
   async fetchWorlds() {
@@ -238,13 +270,14 @@ export const useGame = create<GameState>((set, get) => ({
     try {
       const response = await fetch(`/api/worlds/${encodeURIComponent(name)}/graph`);
       if (!response.ok) throw new Error(`No knowledge graph found for "${name}"`);
-      get().openGraph(name, await response.json());
+      const hasSource = get().worlds?.find((w) => w.name === name)?.hasSource ?? false;
+      get().openGraph(name, await response.json(), hasSource);
     } catch (error) {
       set({ loading: null, error: error instanceof Error ? error.message : String(error) });
     }
   },
 
-  openGraph(name, raw) {
+  openGraph(name, raw, hasSource = false) {
     try {
       const { graph, warnings } = parseGraph(raw, name);
       const model = buildModel(graph);
@@ -263,6 +296,7 @@ export const useGame = create<GameState>((set, get) => ({
           flows: buildFlows(model, layout),
           tour,
           warnings,
+          hasSource,
         },
         loading: null,
         error: null,
@@ -271,6 +305,7 @@ export const useGame = create<GameState>((set, get) => ({
         // The tour is how a world opens: offered first, from where it was left.
         tourMode: tour.steps.length > 0 ? "offer" : "off",
         tourAt: { step: clampTourStep(tour, save.tourStep), stop: 0 },
+        mode: save.mode,
         ...fresh,
       });
     } catch (error) {
@@ -298,20 +333,46 @@ export const useGame = create<GameState>((set, get) => ({
     if (buildingId) bus.emit("entered-building", { buildingId });
   },
 
-  setRideStream(stream) {
-    if (get().rideStream !== stream) set({ rideStream: stream });
+  enterBlock(blockId) {
+    if (get().blockId !== blockId) set({ blockId });
   },
 
-  rideNow() {
-    const { rideStream, ridingStream } = get();
-    if (rideStream !== null && ridingStream === null) set({ ride: { seq: ++seq, stream: rideStream, reverse: false } });
+  toggleRideMenu(open) {
+    const next = open ?? !get().rideMenu;
+    if (next !== get().rideMenu) set({ rideMenu: next });
+  },
+
+  setMode(mode) {
+    if (get().mode === mode) return;
+    save = markMode(save, mode);
+    persist(save);
+    set({ mode });
+  },
+
+  openCode(buildingId, nodeId = null) {
+    if (!get().world?.model.buildings.has(buildingId)) return;
+    // The viewer takes the keyboard and the pointer.
+    if (typeof document !== "undefined" && document.pointerLockElement) document.exitPointerLock();
+    set({ code: { buildingId, nodeId }, rideMenu: false });
+  },
+
+  closeCode() {
+    if (get().code) set({ code: null });
+  },
+
+  toggleFiles() {
+    set({ filesOpen: !get().filesOpen });
+  },
+
+  toggleLegend() {
+    set({ legendOpen: !get().legendOpen });
   },
 
   rideStreamFrom(stream, reverse) {
     if (get().ridingStream !== null || !get().world?.streams.list[stream]) return;
     // A ride from inside starts at the door.
     if (get().interior) get().leave();
-    set({ ride: { seq: ++seq, stream, reverse } });
+    set({ ride: { seq: ++seq, stream, reverse }, rideMenu: false });
   },
 
   focusDistrict(districtId) {
@@ -321,7 +382,7 @@ export const useGame = create<GameState>((set, get) => ({
   resetProgress() {
     const { world } = get();
     if (!world) return;
-    save = emptySave(world.name);
+    save = { ...emptySave(world.name), mode: save.mode };
     persist(save);
     set({ visited: new Set<string>(), seen: new Set<string>(), tourAt: TOUR_BEGIN });
   },
@@ -337,7 +398,7 @@ export const useGame = create<GameState>((set, get) => ({
       interior: planInterior(building, lot.x + lot.w / 2, lot.z),
       terminalId: null,
       atBuildingId: buildingId,
-      rideStream: null,
+      rideMenu: false,
       hoveredId: null,
     });
     bus.emit("entered-interior", { buildingId });

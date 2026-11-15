@@ -78,10 +78,12 @@ function desiredSide(b: Building): number {
 }
 
 const COMPLEXITY_FACTOR = { simple: 1, moderate: 1.5, complex: 2.2 } as const;
+/** Docs, configuration and infrastructure stay low, so code owns the skyline. */
+const ROLE_FACTOR: Partial<Record<Building["role"], number>> = { docs: 0.6, config: 0.55, infra: 0.8 };
 
 export function buildingHeight(b: Building, seed: number): number {
   const base = 10 + Math.sqrt(b.lines) * 3 + b.rooms.length * 2.5;
-  const h = base * COMPLEXITY_FACTOR[b.complexity] * (0.9 + seed * 0.2) * (b.landmark ? 1.35 : 1);
+  const h = base * COMPLEXITY_FACTOR[b.complexity] * (0.9 + seed * 0.2) * (b.landmark ? 1.35 : 1) * (ROLE_FACTOR[b.role] ?? 1);
   return Math.max(LAYOUT.minHeight, Math.min(LAYOUT.maxHeight, h));
 }
 

@@ -1,5 +1,6 @@
-// District names floating over the city. The labels are plain DOM buttons in
-// the HUD; a tracker inside the 3D scene moves them to follow their district.
+// District names floating over the city, and directory names over its blocks
+// one zoom step closer. The labels are plain DOM elements in the HUD; a
+// tracker inside the 3D scene moves them to follow their place.
 import { useFrame } from "@react-three/fiber";
 import { useMemo } from "react";
 import * as THREE from "three";
@@ -35,7 +36,32 @@ function districtLabels(world: LoadedWorld): DistrictLabel[] {
   });
 }
 
-/** Label elements by district id, shared between the HUD and the tracker. */
+interface BlockLabel {
+  id: string;
+  name: string;
+  color: string;
+  position: THREE.Vector3;
+}
+
+/** One label per directory block, above its tallest roof. */
+function blockLabels(world: LoadedWorld): BlockLabel[] {
+  const { layout } = world;
+  return layout.districts.flatMap((district) =>
+    district.blocks.map((block) => {
+      let roof = 0;
+      for (const id of block.lotIds) roof = Math.max(roof, layout.lots.get(id)!.h);
+      const { rect } = block;
+      return {
+        id: block.id,
+        name: block.name,
+        color: neonColor(district.colorIndex),
+        position: new THREE.Vector3(rect.x + rect.w / 2, roof + 6, rect.z + rect.d / 2),
+      };
+    }),
+  );
+}
+
+/** Label elements by district or block id, shared between the HUD and the tracker. */
 const elements = new Map<string, HTMLElement>();
 
 /** Rendered in the HUD. */
@@ -64,6 +90,19 @@ export function DistrictLabels({ world }: { world: LoadedWorld }) {
           <small>{label.count} buildings</small>
         </button>
       ))}
+      {blockLabels(world).map((label) => (
+        <span
+          key={label.id}
+          className="block-label"
+          style={{ "--neon": label.color } as React.CSSProperties}
+          ref={(el) => {
+            if (el) elements.set(label.id, el);
+            else elements.delete(label.id);
+          }}
+        >
+          {label.name}/
+        </span>
+      ))}
     </div>
   );
 }
@@ -71,8 +110,24 @@ export function DistrictLabels({ world }: { world: LoadedWorld }) {
 /** Rendered inside the Canvas: projects each anchor to the screen every frame. */
 export function LabelTracker({ world }: { world: LoadedWorld }) {
   const labels = useMemo(() => districtLabels(world), [world]);
+  const blocks = useMemo(() => blockLabels(world), [world]);
   const projected = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ camera, size }) => {
+    // Directory names: from just above the roofs until the districts' names take over.
+    const blockOpacity = Math.min((live.level - 0.2) / 0.06, (0.6 - live.level) / 0.08, 1);
+    for (const label of blocks) {
+      const el = elements.get(label.id);
+      if (!el) continue;
+      projected.copy(label.position).project(camera);
+      const visible =
+        blockOpacity > 0 && projected.z < 1 && Math.abs(projected.x) < 1.1 && Math.abs(projected.y) < 1.1;
+      el.style.visibility = visible ? "visible" : "hidden";
+      if (!visible) continue;
+      el.style.opacity = blockOpacity.toFixed(2);
+      const x = (projected.x * 0.5 + 0.5) * size.width;
+      const y = (-projected.y * 0.5 + 0.5) * size.height;
+      el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
     // Names appear once the view has risen above the skyline.
     const shown = live.level > 0.42;
     const opacity = Math.min(1, (live.level - 0.42) / 0.08).toFixed(2);

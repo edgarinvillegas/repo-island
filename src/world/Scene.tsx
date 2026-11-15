@@ -11,6 +11,7 @@ import { Effects } from "./Effects";
 import { Interior } from "./Interior";
 import { LabelTracker } from "./Labels";
 import { LinkLabelTracker } from "./LinkLabels";
+import { Signs } from "./Signs";
 import { SKY } from "./palette";
 import { Beacons, Sky } from "./Sky";
 import { PingRing, Streams } from "./Streams";
@@ -74,6 +75,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
       <group visible={!interior}>
         <Streets world={world} />
         <City world={world} />
+        <Signs world={world} />
         <Beacons world={world} />
         <PingRing world={world} />
         <Streams world={world} />

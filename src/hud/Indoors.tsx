@@ -84,6 +84,11 @@ export function TerminalCard({ world }: { world: LoadedWorld }) {
       </p>
       <h2>{node.name}</h2>
       <p>{node.summary || "The graph has no summary for this one."}</p>
+      {node.filePath && (
+        <p className="muted">
+          <kbd>V</kbd> read its code
+        </p>
+      )}
       {node.tags.length > 0 && (
         <ul className="tags">
           {node.tags.map((tag) => (

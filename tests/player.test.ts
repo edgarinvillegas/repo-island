@@ -40,7 +40,7 @@ function testWorld() {
     spawn: { x: 0, z: 0 },
     maxHeight: 20,
   };
-  return buildColliders(layout, () => "simple");
+  return buildColliders(layout, () => ({ complexity: "simple" }));
 }
 
 const idle: PlayerInput = { moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false };
@@ -74,7 +74,7 @@ describe("colliders", () => {
   it("covers every building of a real layout", () => {
     const model = buildModel(parseGraph(largeGraph(200)).graph);
     const layout = layoutWorld(model);
-    const colliders = buildColliders(layout, (id) => model.buildings.get(id)!.complexity);
+    const colliders = buildColliders(layout, (id) => model.buildings.get(id)!);
     expect(new Set(colliders.columns.map((col) => col.buildingId)).size).toBe(layout.lots.size);
     for (const l of layout.lots.values()) {
       expect(groundAt(colliders, l.x + l.w / 2, l.z + l.d / 2, 0.1)).toBeCloseTo(l.h);

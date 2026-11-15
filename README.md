@@ -8,7 +8,16 @@ A browser game that turns any [understand-anything](https://github.com/Lum1104/U
 
 ## Status
 
-Milestone 6: how files connect. Built on milestone 5 (interiors and the guided tour). You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it.
+Milestone 7: real code and a readable city, the first milestone of phase 2 (make it fun and make it teach). You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it.
+
+The city can be read:
+
+- **Real code.** When a world is opened from its project (through `worlds.json` or `npm run dev -- <project>`), the game reads the project's files. V, or "Read code" in the details panel, opens the inspected building's source with syntax colours and an outline of its functions and classes; clicking one jumps to its lines. Indoors, V shows the code of the terminal you stand at. Only files the graph names are served, and only from inside the project folder. A graph dropped onto the page has no project folder, so it has no code to show.
+- **Names on buildings.** Every building carries its file name on a sign on each wall and flat on its roof for the view from above. Signs fade out when too small to read. A world with more than 512 buildings puts signs on the 512 most important.
+- **Shape by role.** A building's silhouette says what kind of file it is: code is a tower (stepped when complex), an entry point a spire on a wide base, an API route a gate of two pillars, UI a glass block with big panes, data four storage tanks, a test a core inside corner scaffolding, docs a low stepped library, config a low bunker, infrastructure a plant with chimneys. The role comes from the node's type, then its file name and extension, then its path and tags. "Legend" in the top bar lists the shapes and how many of each the world has.
+- **Files.** B or "Files" opens the project's folder tree. Each file is a building: click to inspect it, double-click to fly there. Folders show how many of their buildings are lit. Inspecting a building anywhere opens the tree at its file.
+- **Where you are.** The district and directory you stand in show above the radar, and directory names float over the blocks when the view is just above the roofs.
+- **Explore and Missions.** The switch in the top bar picks how a world is played and is saved per world. Explore is free roam with nothing asked of you. Missions will add questions about the project to answer in the city; they arrive in milestone 9, and until then both modes play the same.
 
 The city runs the project:
 
@@ -17,7 +26,7 @@ The city runs the project:
 - **Inspecting a building** (F, a click with the mouse captured, or a click on the map) shows its links as beams, coloured by direction: orange for what it uses, cyan for what uses it, violet for tests, documentation, setup and related links. A sonar ring spreads from it and the linked buildings flare as it reaches them. A building with more than 48 links (a hub most of the project uses) shows beams only to its 48 most important ones; the panel still lists all of them. The eight most important linked buildings get a name tag; one out of view is pinned to the edge of the screen with an arrow towards it. All linked buildings are dots on the radar.
 - **On the map** the rest of the city steps back while a building is inspected. With nothing inspected, broad arcs between districts show which parts of the project depend on which, as wide as the number of file-to-file links behind them, with dashes flowing towards the district that is used. Only the biggest flows show; point at a district name to see all of its flows and their numbers.
 - **Data traffic.** At street level, light pulses run along the "uses" links around you, from the file that uses to the file that is used, in the colour of the district they leave. They fade out with distance and are off on the map.
-- **Stream riding.** At a building, its outgoing streams show in the sky. Face one and ride it to the building it leads to. The ride button next to any link in the details panel rides that link from wherever you are, backwards for a "used by" link. A ride arcs over any tower in its way and sets you down on the street in front of the building.
+- **Stream riding.** T opens a numbered list of the streams of the building you are at (or the inspected one): what it uses first, then what uses it, the most important first. A number key rides that stream. The ride button next to any link in the details panel rides that link from wherever you are, backwards for a "used by" link. A ride arcs over any tower in its way and sets you down on the street in front of the building.
 - **Landmarks.** The buildings most of the project depends on carry a mast with a blinking light and stay faintly visible while dark.
 
 And it can be read from the inside:
@@ -35,7 +44,8 @@ On foot and in the air:
 - Click: capture the mouse to look around (Esc frees it). Or drag to look, Q/E to turn.
 - Click with the mouse captured, or F at any time: inspect the building under the dot in the centre of the screen. Its links light up; name tags show where the main ones are.
 - G: fly to the inspected building. `/`: search files, functions and districts, Enter to fly there.
-- T: ride the stream named at the bottom of the screen. It is the outgoing stream closest to where you are looking; turn to choose another.
+- T: list the streams to ride from the building you are at, or the inspected one. 1 to 9: ride one. T again: close the list.
+- V: read the code of the inspected building. B: the file tree.
 - Enter: go inside the building you are standing at. The details panel has a "Go inside" button that works from anywhere, the map included.
 - N: start the tour, then go to its next stop. P: previous stop. The "Tour" button in the top bar puts the card away and brings it back.
 - Scroll or pinch: zoom from the street out to the satellite map. M: jump between the two.
@@ -48,7 +58,7 @@ On the map (zoomed far out, or flying at the ceiling):
 
 Inside a building:
 
-- Move, jump and fly as outside. Walk up to a screen to read it; steps in the middle of each floor's far edge lead to the next floor.
+- Move, jump and fly as outside. Walk up to a screen to read it, V for its code; steps in the middle of each floor's far edge lead to the next floor.
 - Enter, or walking back through the door behind you: leave. Flying somewhere (G, search, the tour) also takes you out.
 
 In the details panel: click a linked building to inspect it, or its ride button (⤳) to ride the link there. Big lists are grouped by district.
@@ -77,12 +87,14 @@ The path may be a project folder, an understand-anything output folder (`.ua`, `
 ## Layout
 
 - `server/worlds.ts`: resolves where each world's graph lives (served at `/api/worlds`).
-- `src/graph/`: graph contract, tolerant loader, city model (districts, blocks, buildings, rooms, links and what each link means), and `connections.ts` (panel sections, district groups, which linked buildings get a label, flows between districts).
+- `server/source.ts`: finds a world's project folder and reads its source files (served at `/api/worlds/:name/source?path=`), limited to the files the graph names.
+- `src/graph/`: graph contract, tolerant loader, city model (districts, blocks, buildings, rooms, links and what each link means), `connections.ts` (panel sections, district groups, which linked buildings get a label, flows between districts), `role.ts` (what kind of file a building is) and `fileTree.ts` (the folder tree).
 - `src/world/`: deterministic treemap layout, building shapes, and the 3D scene (instanced city, ground, sky, district labels, post-processing).
 - `src/world/interiorPlan.ts`: the inside of a building as pure functions (floors, terminals, steps, walls); `Interior.tsx` draws it and is mounted only while indoors.
 - `src/world/streamNet.ts`: the data streams as pure functions (arcs that clear the towers in between, which stream to ride, the path of a ride, what an inspect reaches); `Streams.tsx` draws them.
+- `src/world/Signs.tsx`: the file names on walls and roofs, all drawn into one texture.
 - `src/world/flowNet.ts`: the arcs between districts for the map; `DistrictFlows.tsx` draws them. `LinkLabels.tsx`: name tags over linked buildings.
 - `src/player/`: movement and collisions (`physics.ts`), camera maths (`camera.ts`), the rig that runs both each frame, and the character model.
-- `src/hud/`: world picker, top bar, search, radar, district popup, building info panel, tour card, indoor cards.
-- `src/game/`: shared UI state, search, the tour (`tour.ts`), event bus, browser save data, quest type definitions for the later game phase.
+- `src/hud/`: world picker, top bar, search, radar, district popup, building info panel, tour card, indoor cards, code viewer, file tree.
+- `src/game/`: shared UI state, search, source fetching and highlighting helpers (`code.ts`), the tour (`tour.ts`), event bus, browser save data, quest type definitions for the later game phase.
 - `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large), including movement, collisions, camera, search, streams, rides, link kinds, labels, district flows, interiors and the tour.

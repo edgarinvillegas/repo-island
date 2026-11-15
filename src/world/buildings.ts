@@ -1,6 +1,9 @@
-// Turns a lot into the stacked boxes that make up its building. Complexity
-// decides the form: simple files are plain boxes, complex ones are stepped
-// towers. Pure functions, no rendering.
+// Turns a lot into the boxes that make up its building. The role decides the
+// silhouette (a gate for an API route, tanks for data, a bunker for config...)
+// and, for plain code, complexity decides how many steps the tower has.
+// Every box stands on the ground or on a wider one, so collisions can treat
+// each as a column. Pure functions, no rendering.
+import type { Role } from "../graph/role";
 import type { Complexity } from "../graph/types";
 import type { Lot } from "./layout";
 
@@ -33,9 +36,74 @@ const TIERS: Record<Complexity, Array<[number, number]>> = {
 /** Below these sizes a stepped tower would be unreadable, so it stays a box. */
 const MIN_TIERED_HEIGHT = 30;
 const MIN_TIERED_SIDE = 12;
+/** Below this footprint a role shape would be a clutter of slivers. */
+const MIN_SHAPED_SIDE = 7;
 
-export function buildingParts(lot: Lot, complexity: Complexity): BuildingPart[] {
-  const tiered = lot.h >= MIN_TIERED_HEIGHT && Math.min(lot.w, lot.d) >= MIN_TIERED_SIDE;
+/** A box as shares of the lot: [x0, z0, x1, z1, base, top]. The low-z side faces the street. */
+type Box = [number, number, number, number, number, number];
+
+const SHAPES: Partial<Record<Role, Box[]>> = {
+  // A spire on a wide base.
+  entry: [
+    [0, 0, 1, 1, 0, 0.25],
+    [0.28, 0.28, 0.72, 0.72, 0.25, 1],
+  ],
+  // A gate: two pillars and a low link between them.
+  api: [
+    [0, 0, 0.3, 1, 0, 1],
+    [0.7, 0, 1, 1, 0, 1],
+    [0.3, 0.18, 0.7, 0.82, 0, 0.38],
+  ],
+  // Four storage tanks on a slab.
+  data: [
+    [0, 0, 1, 1, 0, 0.1],
+    [0.02, 0.02, 0.45, 0.45, 0.1, 1],
+    [0.55, 0.02, 0.98, 0.45, 0.1, 0.8],
+    [0.02, 0.55, 0.45, 0.98, 0.1, 0.8],
+    [0.55, 0.55, 0.98, 0.98, 0.1, 1],
+  ],
+  // A core inside scaffolding posts.
+  test: [
+    [0.2, 0.2, 0.8, 0.8, 0, 0.85],
+    [0, 0, 0.13, 0.13, 0, 1],
+    [0.87, 0, 1, 0.13, 0, 1],
+    [0, 0.87, 0.13, 1, 0, 1],
+    [0.87, 0.87, 1, 1, 0, 1],
+  ],
+  // A stepped library.
+  docs: [
+    [0, 0, 1, 1, 0, 0.4],
+    [0.12, 0.12, 0.88, 0.88, 0.4, 0.72],
+    [0.26, 0.26, 0.74, 0.74, 0.72, 1],
+  ],
+  // A bunker with a hatch.
+  config: [
+    [0, 0, 1, 1, 0, 0.72],
+    [0.3, 0.3, 0.7, 0.7, 0.72, 1],
+  ],
+  // A plant: a hall and two chimneys.
+  infra: [
+    [0, 0, 1, 1, 0, 0.45],
+    [0.1, 0.1, 0.32, 0.32, 0.45, 1],
+    [0.66, 0.58, 0.88, 0.8, 0.45, 0.82],
+  ],
+};
+
+export function buildingParts(lot: Lot, complexity: Complexity, role: Role = "code"): BuildingPart[] {
+  const side = Math.min(lot.w, lot.d);
+  const shape = side >= MIN_SHAPED_SIDE ? SHAPES[role] : undefined;
+  if (shape) {
+    return shape.map(([x0, z0, x1, z1, base, top]) => ({
+      buildingId: lot.buildingId,
+      cx: lot.x + (lot.w * (x0 + x1)) / 2,
+      cz: lot.z + (lot.d * (z0 + z1)) / 2,
+      w: lot.w * (x1 - x0),
+      d: lot.d * (z1 - z0),
+      y: lot.h * base,
+      h: lot.h * (top - base),
+    }));
+  }
+  const tiered = lot.h >= MIN_TIERED_HEIGHT && side >= MIN_TIERED_SIDE;
   const tiers = tiered ? TIERS[complexity] : TIERS.simple;
   const cx = lot.x + lot.w / 2;
   const cz = lot.z + lot.d / 2;

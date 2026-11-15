@@ -2,6 +2,7 @@
 // the player is moved one axis at a time and pushed out of anything it hits.
 // Pure functions; PlayerRig.tsx feeds them input and applies the result.
 import type { Complexity } from "../graph/types";
+import type { Role } from "../graph/role";
 import { buildingParts } from "../world/buildings";
 import type { InteriorPlan } from "../world/interiorPlan";
 import { LAYOUT, type Rect, type WorldLayout } from "../world/layout";
@@ -52,12 +53,13 @@ export function makeColliders(columns: Column[], bounds: Rect, skyline: number, 
 
 export function buildColliders(
   layout: WorldLayout,
-  complexityOf: (buildingId: string) => Complexity,
+  shapeOf: (buildingId: string) => { complexity: Complexity; role?: Role },
 ): Colliders {
   const columns: Column[] = [];
   for (const lot of layout.lots.values()) {
-    for (const part of buildingParts(lot, complexityOf(lot.buildingId))) {
-      // Upper tiers sit on wider ones, so every part can reach the ground.
+    const shape = shapeOf(lot.buildingId);
+    for (const part of buildingParts(lot, shape.complexity, shape.role)) {
+      // Upper parts sit on wider ones, so every part can reach the ground.
       columns.push({
         minX: part.cx - part.w / 2,
         maxX: part.cx + part.w / 2,

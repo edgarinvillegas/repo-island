@@ -215,32 +215,42 @@ export function buildStreams(model: WorldModel, layout: WorldLayout): StreamNetw
 /** The same arc travelled the other way: from the target back to the source. */
 export const reversed = (stream: Stream): Stream => ({ ...stream, from: stream.to, to: stream.from });
 
+/** One line of the ride list: a stream and which way to take it. */
+export interface RideOption {
+  stream: number;
+  /** Ride from the stream's target back to its source: a "used by" link. */
+  reverse: boolean;
+  /** The building at the far end. */
+  otherId: string;
+}
+
+/** Most the ride list holds: one per number key. */
+export const RIDE_OPTIONS = 9;
+
 /**
- * Of the candidate streams, the one whose target lies closest to the
- * direction (dirX, dirZ) seen from (x, z): the stream the player is facing.
+ * The streams offered for riding from a building: its "uses" links, the most
+ * important buildings first. What it uses fills up to two thirds of the list
+ * and what uses it the rest, so both directions are always on offer.
  */
-export function pickStream(
-  list: Stream[],
-  candidates: number[],
-  x: number,
-  z: number,
-  dirX: number,
-  dirZ: number,
-): number | null {
-  let best: number | null = null;
-  let bestDot = -Infinity;
-  for (const index of candidates) {
-    const { to } = list[index];
-    const dx = to.x - x;
-    const dz = to.z - z;
-    const distance = Math.hypot(dx, dz);
-    const dot = distance < 1e-6 ? 0 : (dx * dirX + dz * dirZ) / distance;
-    if (dot > bestDot) {
-      bestDot = dot;
-      best = index;
-    }
-  }
-  return best;
+export function rideOptions(
+  network: StreamNetwork,
+  rank: (buildingId: string) => number,
+  id: string,
+  max = RIDE_OPTIONS,
+): RideOption[] {
+  const side = (indices: number[] | undefined, reverse: boolean): RideOption[] =>
+    (indices ?? [])
+      .filter((index) => network.list[index].kind === "uses")
+      .map((index) => {
+        const { link } = network.list[index];
+        return { stream: index, reverse, otherId: reverse ? link.source : link.target };
+      })
+      .sort((x, y) => rank(y.otherId) - rank(x.otherId) || x.otherId.localeCompare(y.otherId));
+  const out = side(network.out.get(id), false);
+  const back = side(network.in.get(id), true);
+  const outShare = Math.max(Math.ceil((max * 2) / 3), max - back.length);
+  const first = out.slice(0, outShare);
+  return [...first, ...back.slice(0, max - first.length)];
 }
 
 export const RIDE = {

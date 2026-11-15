@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { connectionsOf, groupByDistrict, otherEnd, type ConnectionSection } from "../graph/connections";
 import type { Link } from "../graph/model";
+import { ROLE_INFO } from "../graph/role";
 import { useGame, type LoadedWorld } from "../game/store";
 import { LINK_COLORS, neonColor } from "../world/palette";
 import { typesText } from "../world/streamNet";
@@ -111,6 +112,7 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
   const select = useGame((s) => s.select);
   const goToBuilding = useGame((s) => s.goToBuilding);
   const enter = useGame((s) => s.enter);
+  const openCode = useGame((s) => s.openCode);
   const seen = useGame((s) => s.seen);
   const insideId = useGame((s) => s.interior?.buildingId ?? null);
   const visited = useGame((s) => (selectedId ? s.visited.has(selectedId) : false));
@@ -134,7 +136,7 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
           ×
         </button>
         <p className="kicker">
-          {node.type}
+          {node.type} · {ROLE_INFO[building.role].name.toLowerCase()}
           {building.landmark && " · landmark"}
         </p>
         <h2>{building.label}</h2>
@@ -145,6 +147,11 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
         <button type="button" className="go" disabled={insideId === building.id} onClick={() => enter(building.id)}>
           Go inside
         </button>
+        {node.filePath && (
+          <button type="button" className="go" onClick={() => openCode(building.id)}>
+            Read code <kbd>V</kbd>
+          </button>
+        )}
       </header>
 
       <p className="direction-key">
@@ -207,7 +214,9 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
           <ul className="rooms">
             {rooms.slice(0, MAX_ROOMS).map((room) => (
               <li key={room.node.id} title={room.node.summary} className={seen.has(room.node.id) ? "read" : undefined}>
-                <small>{room.node.type}</small> {room.node.name}
+                <button type="button" title={`${room.node.summary}\nClick to read its code.`} onClick={() => openCode(building.id, room.node.id)}>
+                  <small>{room.node.type}</small> {room.node.name}
+                </button>
               </li>
             ))}
           </ul>

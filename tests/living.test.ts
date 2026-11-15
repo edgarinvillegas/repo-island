@@ -14,12 +14,12 @@ import {
   edgeColor,
   frontOf,
   heightGrid,
-  pickStream,
   PING,
   pingFrom,
   planRide,
   RIDE,
   rideDuration,
+  rideOptions,
   reversed,
   roofAt,
   typesText,
@@ -107,16 +107,35 @@ describe("streams", () => {
     expect(raised).toBeGreaterThan(0);
   });
 
-  it("picks the stream the player is facing", () => {
-    const stream = (index: number, x: number, z: number) =>
-      ({ index, to: { x, y: 0, z } }) as ReturnType<typeof buildStreams>["list"][number];
-    const list = [stream(0, 100, 0), stream(1, 0, 100), stream(2, -100, 0)];
-    expect(pickStream(list, [0, 1, 2], 0, 0, 1, 0)).toBe(0);
-    expect(pickStream(list, [0, 1, 2], 0, 0, 0, 1)).toBe(1);
-    expect(pickStream(list, [0, 1, 2], 0, 0, -0.9, 0.1)).toBe(2);
-    // Only candidates count, and there is always an answer when there are any.
-    expect(pickStream(list, [1, 2], 0, 0, 1, 0.01)).toBe(1);
-    expect(pickStream(list, [], 0, 0, 1, 0)).toBeNull();
+  it("offers a building's streams for riding, both directions, the most important first", () => {
+    const stream = (index: number, source: string, target: string, kind = "uses") =>
+      ({ index, kind, link: { source, target } }) as ReturnType<typeof buildStreams>["list"][number];
+    const list = [
+      stream(0, "hub", "a"),
+      stream(1, "hub", "b"),
+      stream(2, "hub", "readme", "docs"),
+      stream(3, "x", "hub"),
+      stream(4, "y", "hub"),
+      stream(5, "hub", "c"),
+    ];
+    const network = {
+      list,
+      out: new Map([["hub", [0, 1, 2, 5]]]),
+      in: new Map([["hub", [3, 4]]]),
+      byLink: new Map(),
+    };
+    const rank = (id: string) => ({ a: 1, b: 5, c: 3, x: 2, y: 9 })[id] ?? 0;
+    // Only "uses" links; what the building uses first, then what uses it.
+    expect(rideOptions(network, rank, "hub")).toEqual([
+      { stream: 1, reverse: false, otherId: "b" },
+      { stream: 5, reverse: false, otherId: "c" },
+      { stream: 0, reverse: false, otherId: "a" },
+      { stream: 4, reverse: true, otherId: "y" },
+      { stream: 3, reverse: true, otherId: "x" },
+    ]);
+    // A short list keeps room for the other direction.
+    expect(rideOptions(network, rank, "hub", 3).map((o) => o.otherId)).toEqual(["b", "c", "y"]);
+    expect(rideOptions(network, rank, "nobody")).toEqual([]);
   });
 
   it("carries a rider along the stream and sets them down on the street in front of the target", () => {
@@ -202,7 +221,7 @@ describe("sonar ping", () => {
 describe("buildings near the player", () => {
   it("finds what is in range and which is closest", () => {
     const { model, layout } = worldOf(codebaseGraph);
-    const colliders = buildColliders(layout, (id) => model.buildings.get(id)!.complexity);
+    const colliders = buildColliders(layout, (id) => model.buildings.get(id)!);
     const lot = layout.lots.get(CART)!;
     const beside = buildingsNear(colliders, lot.x - 2, 0, lot.z + lot.d / 2, 9);
     expect(beside.closest).toBe(CART);

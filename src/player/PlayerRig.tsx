@@ -4,12 +4,13 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import type { PerspectiveCamera } from "three";
+import { importance } from "../graph/connections";
 import { bus } from "../game/events";
 import { useGame, type LoadedWorld, type TravelRequest } from "../game/store";
 import { inDoorway, INTERIOR, terminalNear, type InteriorPlan } from "../world/interiorPlan";
 import { LAYOUT } from "../world/layout";
 import { sharedUniforms } from "../world/shared";
-import { heightGrid, pickStream, planRide, reversed } from "../world/streamNet";
+import { heightGrid, planRide, reversed, rideOptions } from "../world/streamNet";
 import {
   altitudeDistance,
   CAMERA,
@@ -114,12 +115,30 @@ function districtAt(world: LoadedWorld, x: number, z: number): string | null {
   return null;
 }
 
+/** The directory block around a point: the one it is in, else the nearest in the district. */
+function blockAt(world: LoadedWorld, districtId: string | null, x: number, z: number): string | null {
+  const district = world.layout.districts.find((d) => d.id === districtId);
+  let best: string | null = null;
+  let bestGap = Infinity;
+  for (const { id, rect } of district?.blocks ?? []) {
+    const gap = Math.hypot(
+      Math.max(rect.x - x, 0, x - rect.x - rect.w),
+      Math.max(rect.z - z, 0, z - rect.z - rect.d),
+    );
+    if (gap < bestGap) {
+      bestGap = gap;
+      best = id;
+    }
+  }
+  return best;
+}
+
 export function PlayerRig({ world }: { world: LoadedWorld }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
   const colliders = useMemo(
-    () => buildColliders(world.layout, (id) => world.model.buildings.get(id)!.complexity),
+    () => buildColliders(world.layout, (id) => world.model.buildings.get(id)!),
     [world],
   );
   const limits = useMemo(
@@ -218,7 +237,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
     };
     const onWheel = (e: WheelEvent) => {
       // Lists in the HUD keep their own scrolling.
-      if (e.target instanceof Element && e.target.closest(".info-panel, .search")) return;
+      if (e.target instanceof Element && e.target.closest(".info-panel, .search, .code-viewer, .file-tree")) return;
       e.preventDefault();
       const r = rig();
       const lim = limitsRef.current;
@@ -237,8 +256,16 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (typing(e) || e.metaKey || e.altKey) return;
       if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
       if (e.repeat) return;
-      keys.current.add(e.code);
       const game = useGame.getState();
+      // The code viewer has the keyboard while it is open.
+      if (game.code) return;
+      keys.current.add(e.code);
+      if (e.code === "KeyB") game.toggleFiles();
+      if (e.code === "KeyV") {
+        // The code of what is in front of the player: the terminal indoors, else the building.
+        const id = game.interior?.buildingId ?? game.selectedId ?? game.atBuildingId;
+        if (id) game.openCode(id, game.interior ? game.terminalId : null);
+      }
       if (e.code === "Enter") {
         // The door: in from the street, or back out from anywhere inside.
         if (game.interior) game.leave();
@@ -253,7 +280,16 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (e.code === "KeyF") inspect();
       if (e.code === "KeyG" && game.selectedId) game.goToBuilding(game.selectedId);
       if (e.code === "KeyM") game.zoomTo(game.mapView ? CAMERA.streetDistance : Infinity);
-      if (e.code === "KeyT" && !game.mapView) game.rideNow();
+      // T opens the list of streams to ride; a number rides one.
+      const rideFrom = game.atBuildingId ?? game.selectedId;
+      if (e.code === "KeyT") game.toggleRideMenu(game.rideMenu ? false : rideFrom !== null);
+      const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+      if (digit && game.rideMenu && rideFrom) {
+        const rank = (id: string) => importance(world.model.buildings.get(id)!);
+        const option = rideOptions(world.streams, rank, rideFrom)[Number(digit[1]) - 1];
+        if (option) game.rideStreamFrom(option.stream, option.reverse);
+      }
+      if (e.code === "Escape") game.toggleRideMenu(false);
     };
     const onKeyUp = (e: KeyboardEvent) => keys.current.delete(e.code);
     const onBlur = () => keys.current.clear();
@@ -281,7 +317,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       window.removeEventListener("blur", onBlur);
       if (locked()) document.exitPointerLock();
     };
-  }, [gl, camera, colliders]);
+  }, [gl, camera, colliders, world]);
 
   // Requests from the HUD: fly somewhere, change the zoom.
   useEffect(() => {
@@ -351,7 +387,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       r.pitch = 0.3;
       r.intro = false;
       r.wantDistance = Math.min(r.wantDistance, CAMERA.streetDistance * 1.5);
-      useGame.setState({ ridingStream: index, rideStream: null });
+      useGame.setState({ ridingStream: index, rideMenu: false });
       bus.emit("rode-stream", { sourceId: base.link.source, targetId: base.link.target, type: base.type });
     };
     return useGame.subscribe((state, previous) => {
@@ -512,16 +548,13 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (near.ids.length > 0) game.visit(near.ids);
       const at = near.distance <= AT_RANGE ? near.closest : null;
       game.arriveAt(at);
-      const outgoing = at ? world.streams.out.get(at) : undefined;
-      game.setRideStream(
-        outgoing ? pickStream(world.streams.list, outgoing, p.x, p.z, -Math.sin(r.yaw), -Math.cos(r.yaw)) : null,
-      );
     }
     r.sinceDistrictCheck += dt;
     if (r.sinceDistrictCheck > 0.2 && !r.inside) {
       r.sinceDistrictCheck = 0;
       const districtId = districtAt(world, p.x, p.z);
       if (districtId) game.enterDistrict(districtId);
+      game.enterBlock(blockAt(world, districtId, p.x, p.z));
     }
   }, -1);
 

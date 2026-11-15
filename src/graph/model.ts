@@ -1,5 +1,6 @@
 // Turns a flat knowledge graph into the hierarchy the world is built from:
 // districts > blocks > buildings > rooms, plus building-to-building links.
+import { roleOf, type Role } from "./role";
 import type { Complexity, GraphNode, KnowledgeGraph, TourStep } from "./types";
 
 export type GroupingMode = "layers" | "directory" | "type";
@@ -21,6 +22,8 @@ export interface Building {
   /** Source lines covered, best effort (0 when the graph gives no ranges). */
   lines: number;
   complexity: Complexity;
+  /** The part it plays in the project: decides its silhouette. */
+  role: Role;
   /** Shortest end of the file path that tells it apart from same-named buildings. */
   label: string;
   /** Number of distinct other buildings that use this one ("uses" links only). */
@@ -245,6 +248,7 @@ export function buildModel(graph: KnowledgeGraph): WorldModel {
       rooms,
       lines,
       complexity: node.complexity,
+      role: roleOf(node),
       label: node.name,
       fanIn: 0,
       fanOut: 0,

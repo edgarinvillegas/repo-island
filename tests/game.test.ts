@@ -41,6 +41,7 @@ describe("progress", () => {
       world: "shop",
       visited: ["a", "b"],
       tourStep: 3,
+      mode: "explore",
     });
   });
 

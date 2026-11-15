@@ -1345,3 +1345,598 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+
+/* Play mode switch */
+
+.top-bar .mode-switch {
+  display: flex;
+}
+
+.top-bar .mode-switch button:first-child {
+  border-radius: 10px 0 0 10px;
+  border-right: 0;
+}
+
+.top-bar .mode-switch button:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.top-bar .mode-switch button[aria-pressed="true"] {
+  color: #05060d;
+  background: #ffc233;
+  border-color: #ffc233;
+}
+
+.missions-note {
+  position: absolute;
+  top: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(520px, calc(100vw - 800px));
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #ffd87a;
+  background: var(--panel);
+  border: 1px solid rgba(255, 194, 51, 0.4);
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+/* Where the player is */
+
+.location {
+  position: absolute;
+  bottom: 266px;
+  left: 14px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  max-width: 330px;
+  margin: 0;
+  font-size: 12px;
+  pointer-events: none;
+  text-shadow: 0 1px 6px #000;
+}
+
+.location b {
+  color: var(--neon);
+}
+
+.location span {
+  overflow: hidden;
+  font-family: ui-monospace, Menlo, monospace;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* File tree */
+
+.file-tree {
+  position: absolute;
+  top: 96px;
+  left: 12px;
+  bottom: 300px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  min-height: 160px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.file-tree header,
+.legend header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 6px 12px;
+}
+
+.file-tree h2,
+.legend h2,
+.ride-menu h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.file-tree .close,
+.legend .close,
+.code-viewer .close {
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.file-tree .close:hover,
+.legend .close:hover,
+.code-viewer .close:hover {
+  color: var(--cyan);
+  border-color: var(--cyan);
+}
+
+.tree-scroll {
+  flex: 1;
+  padding: 0 4px 8px;
+  overflow: auto;
+}
+
+.file-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree-folder,
+.tree-file {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  padding: 2px 8px;
+  font: 12px ui-monospace, Menlo, monospace;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.tree-folder:hover,
+.tree-file:hover,
+.tree-folder:focus-visible,
+.tree-file:focus-visible {
+  background: rgba(120, 140, 255, 0.14);
+  outline: none;
+}
+
+.tree-folder i {
+  width: 10px;
+  font-style: normal;
+  color: var(--muted);
+}
+
+.tree-folder span,
+.tree-file span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-folder em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* A file's dot: hollow until its building is lit, then its district colour. */
+.tree-file i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px 0 1px;
+  border: 1px solid var(--neon);
+  border-radius: 2px;
+  opacity: 0.55;
+}
+
+.tree-file.lit i {
+  background: var(--neon);
+  box-shadow: 0 0 6px var(--neon);
+  opacity: 1;
+}
+
+.tree-file:not(.lit) span {
+  color: var(--muted);
+}
+
+.tree-file.selected {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.tree-file.selected span {
+  color: #fff;
+}
+
+.hud.files-open .tour-card,
+.hud.files-open .flow-card {
+  left: 324px;
+}
+
+.hud.files-open .tour-card ~ .flow-card {
+  left: 666px;
+}
+
+/* Legend of building shapes */
+
+.legend {
+  position: absolute;
+  right: 384px;
+  bottom: 56px;
+  width: 290px;
+  padding-bottom: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.legend dl {
+  margin: 0;
+  padding: 0 12px;
+}
+
+.legend dl div {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 3px 0;
+  font-size: 12px;
+  border-top: 1px solid rgba(120, 140, 255, 0.1);
+}
+
+.legend dt {
+  flex: none;
+  font-weight: 600;
+}
+
+.legend dt span {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.legend dd {
+  margin: 0;
+  text-align: right;
+  color: var(--muted);
+}
+
+.legend .muted {
+  margin: 8px 12px 0;
+  font-size: 11px;
+}
+
+/* List of streams to ride */
+
+.ride-menu {
+  position: absolute;
+  left: 50%;
+  bottom: 176px;
+  width: min(430px, calc(100vw - 32px));
+  padding: 10px 12px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.ride-menu .kicker {
+  margin: 0;
+}
+
+.ride-menu ol {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ride-menu li button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 4px 6px;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.ride-menu li button:hover,
+.ride-menu li button:focus-visible {
+  background: rgba(120, 140, 255, 0.14);
+  outline: none;
+}
+
+.ride-menu li i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--dir);
+  border-radius: 50%;
+  box-shadow: 0 0 6px var(--dir);
+}
+
+.ride-menu li span {
+  flex: none;
+  width: 52px;
+  font-size: 11px;
+  color: var(--dir);
+}
+
+.ride-menu li strong {
+  overflow: hidden;
+  font: 12px ui-monospace, Menlo, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ride-menu li kbd {
+  color: var(--text);
+}
+
+.ride-menu .muted {
+  margin: 0;
+  font-size: 11px;
+}
+
+/* Rooms in the details panel open their code */
+
+.info-panel .rooms li button {
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.info-panel .rooms li button:hover,
+.info-panel .rooms li button:focus-visible {
+  color: var(--cyan);
+  outline: none;
+}
+
+/* Code viewer */
+
+.code-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 3, 8, 0.6);
+  pointer-events: auto;
+}
+
+.code-viewer {
+  display: flex;
+  flex-direction: column;
+  width: min(1240px, calc(100vw - 48px));
+  height: calc(100vh - 48px);
+  background: rgba(6, 8, 18, 0.97);
+  border: 1px solid var(--neon);
+  border-radius: 14px;
+  box-shadow: 0 0 40px color-mix(in srgb, var(--neon) 25%, transparent);
+}
+
+.code-viewer > header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.code-viewer .kicker {
+  margin: 0;
+}
+
+.code-viewer h2 {
+  margin: 2px 0 0;
+  font: 600 15px ui-monospace, Menlo, monospace;
+  color: var(--neon);
+  overflow-wrap: anywhere;
+}
+
+.code-columns {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.code-viewer nav {
+  flex: none;
+  width: 250px;
+  padding: 10px 8px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+
+.code-viewer nav h3 {
+  margin: 0 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.code-viewer nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.code-viewer nav button {
+  width: 100%;
+  padding: 3px 8px;
+  overflow: hidden;
+  font: 12px ui-monospace, Menlo, monospace;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.code-viewer nav button small {
+  color: var(--muted);
+}
+
+.code-viewer nav button:hover,
+.code-viewer nav button:focus-visible {
+  background: rgba(120, 140, 255, 0.14);
+  outline: none;
+}
+
+.code-viewer nav button.current {
+  color: #05060d;
+  background: var(--neon);
+}
+
+.code-viewer nav button.current small {
+  color: #05060d;
+}
+
+.code-body {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.code-note {
+  position: sticky;
+  left: 0;
+  max-width: 900px;
+  margin: 0;
+  padding: 10px 18px;
+  font-size: 13px;
+  color: var(--text);
+  background: rgba(120, 140, 255, 0.08);
+  border-bottom: 1px solid var(--line);
+}
+
+.code-message {
+  padding: 18px;
+}
+
+.code-body pre {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: 8px 0 24px;
+  font: 13px/1.55 ui-monospace, Menlo, Consolas, monospace;
+  tab-size: 4;
+}
+
+.code-body .line {
+  display: block;
+  padding-right: 24px;
+  white-space: pre;
+}
+
+.code-body .line > i {
+  display: inline-block;
+  width: 52px;
+  margin-right: 16px;
+  font-style: normal;
+  text-align: right;
+  color: #4c577d;
+  user-select: none;
+}
+
+.code-body .line.focus {
+  background: color-mix(in srgb, var(--neon) 11%, transparent);
+  box-shadow: inset 3px 0 0 var(--neon);
+}
+
+.code-body .line.focus > i {
+  color: var(--neon);
+}
+
+.hljs-comment,
+.hljs-quote {
+  font-style: italic;
+  color: #66739c;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-meta .hljs-keyword {
+  color: #ff7ad9;
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-meta .hljs-string {
+  color: #a6f08c;
+}
+
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet {
+  color: #ffb86b;
+}
+
+.hljs-title,
+.hljs-title.function_,
+.hljs-section,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: #5fd7ff;
+}
+
+.hljs-title.class_,
+.hljs-type,
+.hljs-built_in {
+  color: #ffd86b;
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-property {
+  color: #b9a6ff;
+}
+
+.hljs-meta,
+.hljs-deletion {
+  color: #ff8a8a;
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 700;
+}
+
+/* Directory names over the blocks */
+
+.block-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 1px 7px;
+  font: 11px ui-monospace, Menlo, monospace;
+  white-space: nowrap;
+  color: var(--neon);
+  background: rgba(5, 6, 13, 0.72);
+  border: 1px solid color-mix(in srgb, var(--neon) 35%, transparent);
+  border-radius: 6px;
+  visibility: hidden;
+  pointer-events: none;
+}

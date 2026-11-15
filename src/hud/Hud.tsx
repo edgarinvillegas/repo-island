@@ -2,12 +2,17 @@
 // crosshair, hover tooltip, the tour card, the indoor cards and the controls
 // reminder.
 import { useEffect, useRef, useState } from "react";
+import { importance } from "../graph/connections";
+import { ROLE_INFO, ROLES, type Role } from "../graph/role";
 import { useGame, type LoadedWorld } from "../game/store";
 import { CAMERA } from "../player/camera";
 import { DistrictLabels } from "../world/Labels";
 import { LinkLabels } from "../world/LinkLabels";
 import { LINK_COLORS, neonColor } from "../world/palette";
+import { rideOptions } from "../world/streamNet";
+import { CodeViewer } from "./CodeViewer";
 import { DistrictFlowCard } from "./DistrictFlowCard";
+import { FileTree } from "./FileTree";
 import { EnterPrompt, InsideCard, TerminalCard } from "./Indoors";
 import { InfoPanel } from "./InfoPanel";
 import { Radar } from "./Radar";
@@ -99,14 +104,12 @@ function Crosshair({ locked }: { locked: boolean }) {
   );
 }
 
-/** Offers the stream the player is facing, and names the one being ridden. */
+/** Names the stream being ridden. */
 function RidePrompt({ world }: { world: LoadedWorld }) {
-  const offered = useGame((s) => s.rideStream);
   const riding = useGame((s) => s.ridingStream);
-  const back = useGame((s) => s.ride?.reverse ?? false);
-  const stream = world.streams.list[riding ?? offered ?? -1];
+  const reverse = useGame((s) => s.ride?.reverse ?? false);
+  const stream = world.streams.list[riding ?? -1];
   if (!stream) return null;
-  const reverse = riding !== null && back;
   const target = world.model.buildings.get(reverse ? stream.link.source : stream.link.target)!;
   return (
     <p
@@ -114,11 +117,7 @@ function RidePrompt({ world }: { world: LoadedWorld }) {
       role="status"
       style={{ "--neon": reverse ? LINK_COLORS.in : LINK_COLORS.out } as React.CSSProperties}
     >
-      {riding === null ? (
-        <>
-          <kbd>T</kbd> Ride the <b>{stream.types}</b> stream to <strong>{target.label}</strong>
-        </>
-      ) : reverse ? (
+      {reverse ? (
         <>
           Riding the <b>{stream.types}</b> stream backwards to <strong>{target.label}</strong>, which uses{" "}
           <strong>{world.model.buildings.get(stream.link.target)!.label}</strong>
@@ -128,6 +127,96 @@ function RidePrompt({ world }: { world: LoadedWorld }) {
           Riding the <b>{stream.types}</b> stream to <strong>{target.label}</strong>
         </>
       )}
+    </p>
+  );
+}
+
+/** The numbered list of streams to ride from the building the player is at, or the inspected one. */
+function RideMenu({ world }: { world: LoadedWorld }) {
+  const open = useGame((s) => s.rideMenu);
+  const fromId = useGame((s) => s.atBuildingId ?? s.selectedId);
+  const rideStreamFrom = useGame((s) => s.rideStreamFrom);
+  const from = fromId ? world.model.buildings.get(fromId) : undefined;
+  if (!open || !from) return null;
+  const options = rideOptions(world.streams, (id) => importance(world.model.buildings.get(id)!), from.id);
+  return (
+    <aside className="ride-menu" aria-label="Streams to ride">
+      <p className="kicker">Ride a stream from</p>
+      <h2>{from.label}</h2>
+      {options.length === 0 ? (
+        <p className="muted">Nothing uses this file and it uses nothing, so there is no stream to ride.</p>
+      ) : (
+        <ol>
+          {options.map((option, index) => {
+            const other = world.model.buildings.get(option.otherId)!;
+            return (
+              <li key={option.stream}>
+                <button
+                  type="button"
+                  style={{ "--dir": option.reverse ? LINK_COLORS.in : LINK_COLORS.out } as React.CSSProperties}
+                  onClick={() => rideStreamFrom(option.stream, option.reverse)}
+                >
+                  <kbd>{index + 1}</kbd>
+                  <i aria-hidden="true" />
+                  <span>{option.reverse ? "used by" : "uses"}</span>
+                  <strong>{other.label}</strong>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <p className="muted">
+        <kbd>1</kbd>–<kbd>{Math.max(1, options.length)}</kbd> ride · <kbd>T</kbd> close · the details panel lists every link
+      </p>
+    </aside>
+  );
+}
+
+/** What the building shapes mean, with how many of each the world has. */
+function Legend({ world }: { world: LoadedWorld }) {
+  const open = useGame((s) => s.legendOpen);
+  const toggleLegend = useGame((s) => s.toggleLegend);
+  if (!open) return null;
+  const counts = new Map<Role, number>();
+  for (const b of world.model.buildings.values()) counts.set(b.role, (counts.get(b.role) ?? 0) + 1);
+  return (
+    <aside className="legend" aria-label="Legend">
+      <header>
+        <h2>Building shapes</h2>
+        <button type="button" className="close" aria-label="Close legend" onClick={toggleLegend}>
+          ×
+        </button>
+      </header>
+      <dl>
+        {ROLES.filter((role) => counts.has(role)).map((role) => (
+          <div key={role}>
+            <dt>
+              {ROLE_INFO[role].name} <span>{counts.get(role)}</span>
+            </dt>
+            <dd>{ROLE_INFO[role].shape}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="muted">
+        Height: lines and complexity. Mast with a blinking light: a file most of the project uses. Colour: the
+        district.
+      </p>
+    </aside>
+  );
+}
+
+/** Where the player is: district and directory. */
+function Location({ world }: { world: LoadedWorld }) {
+  const districtId = useGame((s) => s.districtId);
+  const blockId = useGame((s) => s.blockId);
+  const district = world.layout.districts.find((d) => d.id === districtId);
+  const block = district?.blocks.find((b) => b.id === blockId);
+  if (!district) return null;
+  return (
+    <p className="location" style={{ "--neon": neonColor(district.colorIndex) } as React.CSSProperties}>
+      <b>{district.name}</b>
+      {block && <span>{block.name}/</span>}
     </p>
   );
 }
@@ -142,11 +231,18 @@ export function Hud({ world }: { world: LoadedWorld }) {
   const inside = useGame((s) => s.interior !== null);
   const tourMode = useGame((s) => s.tourMode);
   const tourToggle = useGame((s) => s.tourToggle);
+  const mode = useGame((s) => s.mode);
+  const setMode = useGame((s) => s.setMode);
+  const filesOpen = useGame((s) => s.filesOpen);
+  const toggleFiles = useGame((s) => s.toggleFiles);
+  const legendOpen = useGame((s) => s.legendOpen);
+  const toggleLegend = useGame((s) => s.toggleLegend);
   const { model } = world;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === "Escape") useGame.getState().select(null);
+      // With the code viewer open, Esc closes that instead.
+      if (e.code === "Escape" && !useGame.getState().code) useGame.getState().select(null);
     };
     // A clicked button must not keep the focus, or Space (jump) would press it again.
     const onClick = () => {
@@ -161,7 +257,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
   }, []);
 
   return (
-    <div className="hud">
+    <div className={filesOpen ? "hud files-open" : "hud"}>
       {/* Kept mounted indoors: the tracker in the scene still drives the labels. */}
       <div hidden={inside}>
         <DistrictLabels world={world} />
@@ -184,6 +280,30 @@ export function Hud({ world }: { world: LoadedWorld }) {
         </div>
         <Search world={world} />
         <nav>
+          <span className="mode-switch" role="group" aria-label="Play mode">
+            <button
+              type="button"
+              aria-pressed={mode === "explore"}
+              title="Free roam: nothing is asked of you"
+              onClick={() => setMode("explore")}
+            >
+              Explore
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === "missions"}
+              title="Missions: questions about the project to answer in the city"
+              onClick={() => setMode("missions")}
+            >
+              Missions
+            </button>
+          </span>
+          <button type="button" aria-pressed={filesOpen} title="The project's folders and files (B)" onClick={toggleFiles}>
+            Files
+          </button>
+          <button type="button" aria-pressed={legendOpen} title="What the building shapes mean" onClick={toggleLegend}>
+            Legend
+          </button>
           {world.tour.steps.length > 0 && (
             <button type="button" aria-pressed={tourMode !== "off"} onClick={tourToggle}>
               Tour
@@ -208,18 +328,28 @@ export function Hud({ world }: { world: LoadedWorld }) {
       {!inside && <DistrictPopup world={world} />}
       <TourCard world={world} />
       {!inside && <DistrictFlowCard world={world} />}
-      {!mapView && !inside && <RidePrompt world={world} />}
+      {!inside && <RidePrompt world={world} />}
+      {!inside && <RideMenu world={world} />}
+      {!inside && !mapView && <Location world={world} />}
+      {mode === "missions" && (
+        <p className="missions-note" role="status">
+          Missions mode is on. The missions themselves arrive in milestone 9; until then the city plays as in Explore.
+        </p>
+      )}
+      <FileTree world={world} />
+      <Legend world={world} />
       {!mapView && !inside && <EnterPrompt world={world} />}
       <TerminalCard world={world} />
       <InfoPanel world={world} />
       {inside ? <InsideCard world={world} /> : <Radar world={world} />}
       <Tooltip world={world} />
+      <CodeViewer world={world} />
 
       <footer className="help">
         {inside ? (
           <>
             <b>WASD</b> move · <b>Space</b> jump, hold for jetpack · walk up to a screen to read it ·
-            steps lead up to the next floor · <b>Enter</b> or the door behind you: leave ·{" "}
+            <b>V</b> its code · steps lead up to the next floor · <b>Enter</b> or the door behind you: leave ·{" "}
             <b>N</b> next tour stop
           </>
         ) : mapView ? (
@@ -231,8 +361,8 @@ export function Hud({ world }: { world: LoadedWorld }) {
           <>
             <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump, again to double jump, hold for
             jetpack · release to glide · <b>C</b> drop fast in the air · <b>{locked ? "Click" : "F"}</b>{" "}
-            inspect the building under the dot and light its links · <b>Enter</b> go inside ·{" "}
-            <b>T</b> ride a stream · <b>N</b> next tour stop ·{" "}
+            inspect the building under the dot and light its links · <b>V</b> read its code · <b>Enter</b> go inside ·{" "}
+            <b>T</b> pick a stream to ride · <b>B</b> files · <b>N</b> next tour stop ·{" "}
             <b>Scroll</b> zoom to satellite · {locked ? "Esc: free the mouse" : "Click: mouse look"}
           </>
         )}
