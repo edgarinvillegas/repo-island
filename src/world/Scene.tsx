@@ -11,6 +11,7 @@ import { Effects } from "./Effects";
 import { Interior } from "./Interior";
 import { LabelTracker } from "./Labels";
 import { LinkLabelTracker } from "./LinkLabels";
+import { Oracles } from "./Oracles";
 import { RideTagTracker } from "./RideTags";
 import { Signs } from "./Signs";
 import { SKY } from "./palette";
@@ -83,6 +84,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
         <DistrictFlows world={world} />
         <SelectedWaypoint world={world} />
         <TourBeams world={world} />
+        <Oracles world={world} />
       </group>
       {interior && <Interior world={world} plan={interior} />}
       <Character />

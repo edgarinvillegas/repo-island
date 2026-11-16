@@ -5,6 +5,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { lessonRoomOf, useAi } from "../game/ai/store";
 import { useGame, type LoadedWorld } from "../game/store";
 import { INTERIOR, padLinks, surfaceAt, type InteriorPlan, type Pad } from "./interiorPlan";
 import { LINK_COLORS, neonColor } from "./palette";
@@ -479,6 +480,8 @@ export function Interior({ world, plan }: { world: LoadedWorld; plan: InteriorPl
   const padId = useGame((s) => s.padId);
   const tourMode = useGame((s) => s.tourMode);
   const tourAt = useGame((s) => s.tourAt);
+  /** The room the lesson's current step is about: its pad turns gold. */
+  const lessonRoom = useAi((s) => lessonRoomOf(s.lesson));
   /** Rooms the current tour step points at: their pads turn gold. */
   const wanted = useMemo(() => {
     const step = tourMode === "on" ? world.tour.steps[tourAt.step] : undefined;
@@ -510,7 +513,7 @@ export function Interior({ world, plan }: { world: LoadedWorld; plan: InteriorPl
       const id = pad.node.id;
       const color = slab.uniforms.uColor.value as THREE.Color;
       let level = pad.kind === "class" ? 0.55 : 1;
-      if (wanted.has(id) && !read.has(id)) {
+      if (id === lessonRoom || (wanted.has(id) && !read.has(id))) {
         color.copy(GOLD);
         level = pulse;
       } else if (id === padId) {

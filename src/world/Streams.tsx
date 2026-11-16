@@ -196,6 +196,7 @@ export function Streams({ world }: { world: LoadedWorld }) {
   const ridingBack = useGame((s) => s.ride?.reverse ?? false);
   const mapView = useGame((s) => s.mapView);
   const ping = useGame((s) => s.ping);
+  const pathIds = useGame((s) => s.pathIds);
 
   useEffect(
     () => () => {
@@ -247,9 +248,16 @@ export function Streams({ world }: { world: LoadedWorld }) {
       }
     }
     if (ridingStream !== null) raise([ridingStream], 1.2, ridingBack ? "in" : "out");
+    // A path the oracle lit: the stream of each step, whichever way its link runs.
+    for (let i = 1; i < pathIds.length; i++) {
+      const [a, b] = [pathIds[i - 1], pathIds[i]];
+      const forward = out.get(a)?.filter((index) => list[index].link.target === b) ?? [];
+      const back = out.get(b)?.filter((index) => list[index].link.target === a) ?? [];
+      raise(forward.length > 0 ? forward : back, 1.4, forward.length > 0 ? "out" : "in");
+    }
     streams.glow.needsUpdate = true;
     streams.focusColor.needsUpdate = true;
-  }, [streams, world, selectedId, atBuildingId, rideMenu, rideFocus, ridingStream, ridingBack, mapView]);
+  }, [streams, world, selectedId, atBuildingId, rideMenu, rideFocus, ridingStream, ridingBack, mapView, pathIds]);
 
   useEffect(() => {
     const result = ping ? pingFrom(world.streams, world.layout, ping.buildingId) : null;

@@ -52,6 +52,8 @@ export const MARK_COLORS = {
   missed: "#ff3355",
   /** Tagged, but it does not break. */
   wrong: "#ffc233",
-  /** The answer of a solved riddle. */
+  /** The answer of a solved riddle, or a file of a change the player found. */
   found: "#49ff9a",
+  /** A file of a change the player did not tag. Unlike "missed", it stays lit. */
+  skipped: "#ff3355",
 } as const;

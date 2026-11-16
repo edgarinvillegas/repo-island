@@ -1,21 +1,34 @@
 // Missions mode: the question a new world opens with, the mission board and
 // the card of the mission being played. None of it is mounted in Explore.
 import { useMemo } from "react";
+import { useAi } from "../game/ai/store";
 import { districtComplete, districtProgress, usesGraph, type Mission, type MissionKind } from "../game/missions";
 import { breakPath } from "../game/missions/blast";
-import { flowTrail, riddleHints, riddleWorth, SCORE, type BlastPlay, type FlowPlay, type RiddlePlay } from "../game/missions/play";
+import {
+  flowTrail,
+  riddleHints,
+  riddleWorth,
+  SCORE,
+  type BlastPlay,
+  type ChangePlay,
+  type FlowPlay,
+  type RiddlePlay,
+} from "../game/missions/play";
 import { BLANK } from "../game/missions/riddle";
 import { totalScore } from "../game/progress";
 import { useGame, type LoadedWorld } from "../game/store";
 import { MARK_COLORS, neonColor } from "../world/palette";
 
-const KIND_NAME: Record<MissionKind, string> = { flow: "Flow", riddle: "Riddle", blast: "Blast radius" };
+const KIND_NAME: Record<MissionKind, string> = { flow: "Flow", riddle: "Riddle", blast: "Blast radius", change: "Change" };
 const KIND_ABOUT: Record<MissionKind, string> = {
   flow: "Start at an entry point and pick what each file uses next. A right pick rides the stream there.",
   riddle: "A file's description with its name blanked out. Find the building and say it is the one.",
   blast: "A file is deleted. Tag every building that stops working, then reveal.",
+  change: "You are asked to change something. Tag the files you would edit, then reveal. Written by AI from the project's files.",
 };
-const KINDS: MissionKind[] = ["flow", "riddle", "blast"];
+const KINDS: MissionKind[] = ["flow", "riddle", "blast", "change"];
+
+const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 /** A clue with each blanked-out name drawn as a "name hidden" chip, not as odd characters. */
 export function Clue({ text }: { text: string }) {
@@ -42,6 +55,7 @@ const label = (world: LoadedWorld, id: string) => world.model.buildings.get(id)?
 export function missionTitle(world: LoadedWorld, mission: Mission): string {
   if (mission.kind === "flow") return `Follow the flow from ${label(world, mission.startId)}`;
   if (mission.kind === "blast") return `${label(world, mission.targetId)} is deleted`;
+  if (mission.kind === "change") return cut(mission.task, 64);
   const number = world.missions.list.filter((m) => m.kind === "riddle").indexOf(mission) + 1;
   return `Which file is this? (${number})`;
 }
@@ -103,7 +117,12 @@ export function MissionBoard({ world }: { world: LoadedWorld }) {
   const bestStreak = useGame((s) => s.bestStreak);
   const playing = useGame((s) => (s.play && !s.play.done ? s.play.missionId : null));
   const { toggleBoard, startMission, resetMissions } = useGame.getState();
-  const progress = useMemo(() => districtProgress(world.missions, scores), [world, scores]);
+  // Change missions arrive after the world opens: the count tells the board to look again.
+  const rev = useGame((s) => s.missionRev);
+  const progress = useMemo(() => districtProgress(world.missions, scores), [world, scores, rev]);
+  const ai = useAi((s) => s.status?.enabled ?? false);
+  const changes = useAi((s) => s.changes);
+  const changesError = useAi((s) => s.changesError);
   if (!open) return null;
   const { list, checkpoints } = world.missions;
   const done = list.filter((mission) => mission.id in scores).length;
@@ -172,6 +191,7 @@ export function MissionBoard({ world }: { world: LoadedWorld }) {
                         <small>
                           {mission.kind === "flow" && `${mission.hops.length} hops`}
                           {mission.kind === "blast" && `${mission.breaks.length} break`}
+                          {mission.kind === "change" && `${mission.touch.length} files`}
                           {mission.kind === "riddle" && mission.clue.split(BLANK).join("…").slice(0, 46) + (mission.clue.length > 46 ? "…" : "")}
                         </small>
                         <em>{playing === mission.id ? "playing" : score !== undefined ? `✓ ${score}` : "start"}</em>
@@ -183,6 +203,19 @@ export function MissionBoard({ world }: { world: LoadedWorld }) {
             </section>
           );
         })}
+        {ai && !list.some((mission) => mission.kind === "change") && (
+          <section className="ai-offer">
+            <h3>{KIND_NAME.change}</h3>
+            <p className="muted">
+              "Add a field to the report: which files would you touch?" An OpenAI model reads the names and summaries
+              of this project's files and invents a few such changes. They are made once and kept.
+            </p>
+            <button type="button" className="primary" disabled={changes === "loading"} onClick={() => useAi.getState().loadChanges(false)}>
+              {changes === "loading" ? "Inventing changes…" : "Invent change missions"}
+            </button>
+            {changesError && <p className="note bad">{changesError}</p>}
+          </section>
+        )}
       </div>
       <footer>
         <button type="button" className="quiet" disabled={Object.keys(scores).length === 0} onClick={resetMissions}>
@@ -415,6 +448,73 @@ function BlastCard({ world, mission, play }: { world: LoadedWorld; mission: Extr
   );
 }
 
+function ChangeCard({ world, mission, play }: { world: LoadedWorld; mission: Extract<Mission, { kind: "change" }>; play: ChangePlay }) {
+  const selectedId = useGame((s) => s.selectedId);
+  const { changeTag, changeReveal, select } = useGame.getState();
+  const result = play.result;
+  const tagged = selectedId !== null && play.tagged.includes(selectedId);
+  const row = (id: string, color: string, text: string) => (
+    <li key={id} style={{ "--neon": color } as React.CSSProperties}>
+      <button type="button" className="name" onClick={() => select(id)}>
+        {label(world, id)}
+      </button>
+      <small>{text}</small>
+    </li>
+  );
+  return (
+    <>
+      <p className="kicker">Change · {play.done ? "revealed" : `${play.tagged.length} tagged of ${mission.touch.length}`}</p>
+      <h2>Which files would you touch?</h2>
+      <blockquote>{mission.task}</blockquote>
+      {play.note && <p className={play.note.ok ? "note ok" : "note bad"}>{play.note.text}</p>}
+      {result ? (
+        <>
+          <ul className="results">
+            {result.hits.map((id) => row(id, MARK_COLORS.found, `found · ${mission.why[id]}`))}
+            {result.missed.map((id) => row(id, MARK_COLORS.skipped, `missed · ${mission.why[id]}`))}
+            {result.near.map((id) => row(id, MARK_COLORS.option, "not edited, but linked to a file that is: no points off"))}
+            {result.wrong.map((id) => row(id, MARK_COLORS.wrong, "tagged, but the change does not reach it"))}
+          </ul>
+          <p className="muted">The files are an AI's answer, checked against the graph. Read the code and judge for yourself.</p>
+          <Done score={play.earned} />
+        </>
+      ) : (
+        <>
+          <p>
+            <b>{mission.touch.length}</b> files have to be edited. Find them and tag them.
+          </p>
+          {play.tagged.length > 0 && (
+            <ul className="tagged">
+              {play.tagged.map((id) => (
+                <li key={id}>
+                  <button type="button" className="name" onClick={() => select(id)}>
+                    {label(world, id)}
+                  </button>
+                  <button type="button" className="untag" aria-label={`Untag ${label(world, id)}`} onClick={() => changeTag(id)}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="actions">
+            <button type="button" className="primary" disabled={!selectedId} onClick={() => changeTag()}>
+              {!selectedId ? "Inspect a building to tag it" : `${tagged ? "Untag" : "Tag"} ${label(world, selectedId)}`} <kbd>Y</kbd>
+            </button>
+            <button type="button" disabled={play.tagged.length === 0} onClick={changeReveal}>
+              Reveal
+            </button>
+          </div>
+          <p className="muted">
+            Search (/) or the file tree (B) finds a first file; its beams lead to the ones it works with. A wrong tag
+            costs {SCORE.wrongTag}; a file linked to a right one costs nothing.
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
 /** The mission being played. */
 export function MissionCard({ world }: { world: LoadedWorld }) {
   const play = useGame((s) => s.play);
@@ -431,6 +531,7 @@ export function MissionCard({ world }: { world: LoadedWorld }) {
       {mission.kind === "flow" && play.kind === "flow" && <FlowCard world={world} mission={mission} play={play} />}
       {mission.kind === "riddle" && play.kind === "riddle" && <RiddleCard world={world} mission={mission} play={play} />}
       {mission.kind === "blast" && play.kind === "blast" && <BlastCard world={world} mission={mission} play={play} />}
+      {mission.kind === "change" && play.kind === "change" && <ChangeCard world={world} mission={mission} play={play} />}
     </aside>
   );
 }

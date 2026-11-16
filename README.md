@@ -8,7 +8,7 @@ A browser game that turns any [understand-anything](https://github.com/Lum1104/U
 
 ## Status
 
-Milestone 9: missions from the graph alone. Phase 2 (make it fun and make it teach) so far: real code and a readable city (milestone 7), file diagrams you walk through and a city that shows what you have understood (milestone 8), and now questions about the real project to answer in the city, with no AI involved. You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it.
+Milestone 10: an AI oracle and generated lessons. Phase 2 (make it fun and make it teach) so far: real code and a readable city (milestone 7), file diagrams you walk through and a city that shows what you have understood (milestone 8), questions about the real project to answer in the city with no AI involved (milestone 9), and now, only when an OpenAI key is set, an oracle to ask, a lesson per file and missions about changing the project. You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it.
 
 The city can be read:
 
@@ -45,6 +45,13 @@ Missions mode asks about the real project:
 - **Tour questions.** In Missions mode each tour step ends with one multiple-choice question about its places ("which file does this describe?", "which of these does X use?"). N again skips it; a wrong answer is asked again the next time through.
 - **Score, streak, districts.** A mission keeps its best score. The streak counts answers right at the first try in a row. A district is complete when all its missions are done: its name on the map gets a tick, and until then shows how many are done. Answering right also lights the buildings involved fully. Scores are saved with the world; "Reset scores" on the board clears them, "Lights out" does not.
 
+With an OpenAI key (see "AI" under Run), three more things appear. Without one, none of them is on screen:
+
+- **Oracle.** O, or "Oracle" in the top bar, opens a chat about the project. A lantern hovers beside the door of every landmark; the prompt there offers the same key. A question goes out with what you are looking at: the project and its districts, the inspected building (or the one you are inside) with its functions and links, the source of that file, and the files a search of the graph finds for the words of your question. The answer streams in. File and function names in it are links: a click inspects the building, a second click flies there. When the answer is a chain of files, the oracle ends with a path, and the game lights it: the buildings get a lilac edge and the streams between them flare. "Put it out" clears it.
+- **Lessons.** Inside a building, L or "How it works, in five steps" asks for a walkthrough of that file. Each step has a title, a few sentences, the lines of code it is about, and the pad of its function turns gold on the diagram. L goes to the next step. In Missions mode the lesson ends with two multiple-choice questions, worth points like a tour question. A lesson is made once per version of a file and kept on disk.
+- **Change missions.** On the mission board, "Invent change missions" asks for a few realistic changes to the project ("let users download the history as CSV"). You tag the files you would edit (Y) and reveal. A file the change edits is a hit; a file linked to an edited one costs nothing; any other tag costs points. The card then says what would change in each file. The files are the model's answer, limited to files the graph has: read the code and judge for yourself.
+- **What is sent.** Before the first request a notice says that source code goes to OpenAI: your question, names and summaries from the graph, the source of the files in question, and for a lesson the whole file. The key stays on the dev server and never reaches the page.
+
 ## Controls
 
 On foot and in the air:
@@ -80,6 +87,11 @@ In Missions mode:
 - J: the mission board. 1 to 4: answer the question on screen (a flow's hop, or the tour's question).
 - Y: "it is this one" for a riddle, tag or untag for a blast radius, about the inspected building. H: a riddle hint.
 
+With an OpenAI key:
+
+- O: the oracle. Enter sends a question, Shift+Enter starts a new line, Esc closes it.
+- L: inside a building (or at one), the lesson of that file; then its next step. 1 to 4: answer a lesson's question.
+
 Anywhere: Esc closes the details panel. Drop a `knowledge-graph.json` file on the page to open it as a world.
 
 ## Run
@@ -93,6 +105,22 @@ npm test
 
 The path may be a project folder, an understand-anything output folder (`.ua`, `.understand-anything` or any other name) or a knowledge-graph JSON file.
 
+### AI
+
+AI is off unless the dev server finds an OpenAI key, in the environment or in `.env.local` next to `package.json` (not committed):
+
+```bash
+OPENAI_API_KEY=sk-...
+```
+
+Optional settings, in the same two places (the environment wins):
+
+- `UA_AI_MODEL`: the model for everything. Default `gpt-6-luna`, the cheapest text model when this was built ($0.10 per million tokens in, $0.50 out).
+- `UA_AI_EFFORT`: reasoning effort (`none`, `low`, `medium`, `high`). Default `low`.
+- `UA_AI_MAX_REQUESTS`: requests to OpenAI allowed per run of the dev server. Default 150. The oracle panel shows how many are used.
+
+The key and these settings are read on every request, so adding a key needs no restart. Lessons and change missions are cached in `.cache/<world>/` (not committed), keyed by the file's content, the model and the prompt version: a file is paid for once, and an edited file gets a new lesson. Delete the folder to have them made again. Nothing is written into the analysed project.
+
 ## Worlds
 
 `worlds.json` lists the worlds shown in the picker. Paths are relative to that file:
@@ -104,6 +132,7 @@ The path may be a project folder, an understand-anything output folder (`.ua`, `
 ## Layout
 
 - `server/worlds.ts`: resolves where each world's graph lives (served at `/api/worlds`).
+- `server/ai.ts`: the only place that holds the OpenAI key. Serves `/api/ai/status`, `/api/ai/oracle` (streamed), `/api/ai/lesson` and `/api/ai/changes`; settings, the disk cache, the request cap, and the checks that make a model's answer safe to play.
 - `server/source.ts`: finds a world's project folder and reads its source files (served at `/api/worlds/:name/source?path=`), limited to the files the graph names.
 - `src/graph/`: graph contract, tolerant loader, city model (districts, blocks, buildings, rooms, links and what each link means, calls between rooms of one file, exported rooms), `connections.ts` (panel sections, district groups, which linked buildings get a label, flows between districts), `role.ts` (what kind of file a building is) and `fileTree.ts` (the folder tree).
 - `src/world/`: deterministic treemap layout, building shapes, and the 3D scene (instanced city, ground, sky, district labels, post-processing).
@@ -112,7 +141,9 @@ The path may be a project folder, an understand-anything output folder (`.ua`, `
 - `src/world/Signs.tsx`: the file names on walls and roofs, all drawn into one texture.
 - `src/world/flowNet.ts`: the arcs between districts for the map; `DistrictFlows.tsx` draws them. `LinkLabels.tsx`: name tags over linked buildings. `RideTags.tsx`: picking a beam of the ride list, and its number badges.
 - `src/player/`: movement and collisions (`physics.ts`), camera maths (`camera.ts`), the rig that runs both each frame, and the character model.
-- `src/hud/`: world picker, top bar, search, radar, district popup, building info panel, tour card, indoor cards, code viewer, file tree, and `Missions.tsx` (the first-open question, the board, the mission card).
+- `src/hud/`: world picker, top bar, search, radar, district popup, building info panel, tour card, indoor cards, code viewer, file tree, `Missions.tsx` (the first-open question, the board, the mission card) and `Oracle.tsx` (the oracle's chat, the notice before anything is sent, the lesson card).
+- `src/world/Oracles.tsx`: the lantern beside each landmark's door.
 - `src/game/`: shared UI state, search, source fetching and highlighting helpers (`code.ts`), the tour (`tour.ts`), event bus, browser save data (`progress.ts`, version 2: seen, understood, read, mission scores and streak).
-- `src/game/missions/`: the missions as pure functions: seeded randomness (`rng.ts`), the generators (`flow.ts`, `riddle.ts`, `blast.ts`, `checkpoint.ts`), `index.ts` (all missions of a world, district completion) and `play.ts` (answers, scoring, what the city marks).
-- `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large), including movement, collisions, camera, search, streams, rides, link kinds, labels, district flows, interiors, the tour and the missions.
+- `src/game/missions/`: the missions as pure functions: seeded randomness (`rng.ts`), the generators (`flow.ts`, `riddle.ts`, `blast.ts`, `checkpoint.ts`), `change.ts` (change missions from the tasks AI wrote and the graph), `index.ts` (all missions of a world, district completion) and `play.ts` (answers, scoring, what the city marks).
+- `src/game/ai/`: `context.ts` (what the AI is told: the oracle's briefing, a file's outline for its lesson, the files changes are invented from), `answer.ts` (file names in an answer become links, a `PATH:` line becomes a path to light), `store.ts` (AI state: status, notice, conversation, lesson, change missions) and `types.ts` (what the page and the server send each other).
+- `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large), including movement, collisions, camera, search, streams, rides, link kinds, labels, district flows, interiors, the tour, the missions and the AI layer (settings, cache keys, reading OpenAI's replies, the context builder, answer links, change missions).

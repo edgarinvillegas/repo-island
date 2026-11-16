@@ -3,6 +3,7 @@
 // reminder.
 import { useEffect, useRef, useState } from "react";
 import { ROLE_INFO, ROLES, type Role } from "../graph/role";
+import { useAi } from "../game/ai/store";
 import { useGame, type LoadedWorld } from "../game/store";
 import { CAMERA } from "../player/camera";
 import { DistrictLabels } from "../world/Labels";
@@ -15,6 +16,7 @@ import { FileTree } from "./FileTree";
 import { EnterPrompt, InsideCard, PadCard } from "./Indoors";
 import { InfoPanel } from "./InfoPanel";
 import { MissionBoard, MissionCard, MissionStatus, ModeAsk } from "./Missions";
+import { AiNotice, LessonCard, OracleButton, OraclePanel } from "./Oracle";
 import { Radar } from "./Radar";
 import { Search } from "./Search";
 import { TourCard } from "./Tour";
@@ -249,14 +251,23 @@ export function Hud({ world }: { world: LoadedWorld }) {
   const toggleLegend = useGame((s) => s.toggleLegend);
   // The mission card sits where a district announces itself.
   const missionOn = useGame((s) => s.mode === "missions" && s.play !== null);
+  const ai = useAi((s) => s.status?.enabled ?? false);
+  const oracleOpen = useAi((s) => s.oracleOpen);
   const { model } = world;
+
+  // Whether the dev server has an OpenAI key: without one nothing of the AI shows.
+  useEffect(() => {
+    void useAi.getState().fetchStatus();
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // With the code viewer open, Esc closes that instead.
       if (e.code !== "Escape" || useGame.getState().code) return;
-      // The board closes first; the details panel on the next press.
-      if (useGame.getState().boardOpen) useGame.getState().toggleBoard(false);
+      // The notice, the oracle and the board close first; the details panel on the next press.
+      if (useAi.getState().pending) useAi.getState().declineNotice();
+      else if (useAi.getState().oracleOpen) useAi.getState().closeOracle();
+      else if (useGame.getState().boardOpen) useGame.getState().toggleBoard(false);
       else useGame.getState().select(null);
     };
     // A clicked button must not keep the focus, or Space (jump) would press it again.
@@ -272,7 +283,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
   }, []);
 
   return (
-    <div className={filesOpen ? "hud files-open" : "hud"}>
+    <div className={`hud${filesOpen ? " files-open" : ""}${oracleOpen ? " oracle-open" : ""}`}>
       {/* Kept mounted indoors: the tracker in the scene still drives the labels. */}
       <div hidden={inside}>
         <DistrictLabels world={world} />
@@ -319,6 +330,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
             </button>
           </span>
           {mode === "missions" && <MissionStatus />}
+          <OracleButton />
           <button type="button" aria-pressed={filesOpen} title="The project's folders and files (B)" onClick={toggleFiles}>
             Files
           </button>
@@ -355,6 +367,9 @@ export function Hud({ world }: { world: LoadedWorld }) {
       {mode === "missions" && <MissionCard world={world} />}
       {mode === "missions" && <MissionBoard world={world} />}
       <ModeAsk world={world} />
+      <OraclePanel world={world} />
+      <LessonCard world={world} />
+      <AiNotice world={world} />
       <FileTree world={world} />
       <Legend world={world} />
       {!mapView && !inside && <EnterPrompt world={world} />}
@@ -370,6 +385,12 @@ export function Hud({ world }: { world: LoadedWorld }) {
             <b>WASD</b> move · <b>Shift</b> walk · <b>Space</b> jump, hold for jetpack · stand on a pad to read its code ·{" "}
             <b>V</b> the whole file · orange paths: calls · portals at the back: ride to a file this one uses ·{" "}
             <b>Enter</b> or the door behind you: leave · <b>N</b> next tour stop
+            {ai && (
+              <>
+                {" "}
+                · <b>L</b> how this file works · <b>O</b> oracle
+              </>
+            )}
           </>
         ) : mapView ? (
           <>
@@ -385,6 +406,11 @@ export function Hud({ world }: { world: LoadedWorld }) {
             {mode === "missions" && (
               <>
                 <b>J</b> mission board ·{" "}
+              </>
+            )}
+            {ai && (
+              <>
+                <b>O</b> oracle ·{" "}
               </>
             )}
             <b>Scroll</b> zoom to satellite · {locked ? "Esc: free the mouse" : "Click: mouse look"}

@@ -1,7 +1,15 @@
 // Playing a mission: what the player has answered so far and what it is
 // worth. Pure functions; the store keeps the state and moves the player.
 import type { WorldModel } from "../../graph/model";
-import { usesGraph, type BlastMission, type FlowMission, type Mission, type RiddleMission, type UsesGraph } from "./types";
+import {
+  usesGraph,
+  type BlastMission,
+  type ChangeMission,
+  type FlowMission,
+  type Mission,
+  type RiddleMission,
+  type UsesGraph,
+} from "./types";
 
 export const SCORE = {
   /** A hop of a flow picked right at the first try. */
@@ -20,6 +28,8 @@ export const SCORE = {
   /** For tagging everything that breaks and nothing else. */
   perfect: 100,
   checkpoint: 100,
+  /** Per file of a change tagged right; a wrong tag and a perfect answer count as in a blast radius. */
+  touch: 60,
 };
 
 /** What the game says back after an answer. */
@@ -69,12 +79,28 @@ export interface BlastPlay {
   done: boolean;
 }
 
-export type Play = FlowPlay | RiddlePlay | BlastPlay;
+export interface ChangeResult extends BlastResult {
+  /** Tagged, not edited by the change, but linked to a file that is: not counted either way. */
+  near: string[];
+}
+
+export interface ChangePlay {
+  kind: "change";
+  missionId: string;
+  tagged: string[];
+  result: ChangeResult | null;
+  earned: number;
+  note: Note | null;
+  done: boolean;
+}
+
+export type Play = FlowPlay | RiddlePlay | BlastPlay | ChangePlay;
 
 export function startPlay(mission: Mission): Play {
   const base = { missionId: mission.id, earned: 0, note: null, done: false };
   if (mission.kind === "flow") return { kind: "flow", hop: 0, wrong: [], clean: 0, ...base };
   if (mission.kind === "riddle") return { kind: "riddle", hints: 0, wrong: [], ...base };
+  if (mission.kind === "change") return { kind: "change", tagged: [], result: null, ...base };
   return { kind: "blast", tagged: [], result: null, ...base };
 }
 
@@ -178,8 +204,37 @@ export function blastReveal(mission: BlastMission, play: BlastPlay): BlastPlay {
   return { ...play, done: true, result: { hits, missed, wrong }, earned, note: { ok: perfect, text } };
 }
 
+/** Tags a building as one the change would touch, or takes the tag off. */
+export function changeToggle(play: ChangePlay, buildingId: string): ChangePlay {
+  if (play.done) return play;
+  const tagged = play.tagged.includes(buildingId)
+    ? play.tagged.filter((id) => id !== buildingId)
+    : [...play.tagged, buildingId];
+  return { ...play, tagged, note: null };
+}
+
+/**
+ * Ends a change mission. A tag on a file the change edits is a hit; one on a
+ * file linked to an edited file is neither right nor wrong; any other is wrong.
+ */
+export function changeReveal(mission: ChangeMission, play: ChangePlay): ChangePlay {
+  if (play.done) return play;
+  const touch = new Set(mission.touch);
+  const close = new Set(mission.near);
+  const hits = play.tagged.filter((id) => touch.has(id));
+  const near = play.tagged.filter((id) => !touch.has(id) && close.has(id));
+  const wrong = play.tagged.filter((id) => !touch.has(id) && !close.has(id));
+  const missed = mission.touch.filter((id) => !play.tagged.includes(id));
+  const perfect = missed.length === 0 && wrong.length === 0;
+  const earned = Math.max(0, SCORE.touch * hits.length - SCORE.wrongTag * wrong.length) + (perfect ? SCORE.perfect : 0);
+  const text = perfect
+    ? `All ${hits.length} files found, nothing tagged wrong.`
+    : `${hits.length} of ${mission.touch.length} found, ${missed.length} missed, ${wrong.length} tagged wrong.`;
+  return { ...play, done: true, result: { hits, missed, wrong, near }, earned, note: { ok: perfect, text } };
+}
+
 /** How a building is marked in the city while a mission is played. */
-export type Mark = "option" | "tagged" | "target" | "hit" | "missed" | "wrong" | "found";
+export type Mark = "option" | "tagged" | "target" | "hit" | "missed" | "wrong" | "found" | "skipped";
 
 /** The buildings the city marks for the mission being played. */
 export function marksOf(mission: Mission, play: Play): Map<string, Mark> {
@@ -194,6 +249,13 @@ export function marksOf(mission: Mission, play: Play): Map<string, Mark> {
     for (const id of play.tagged) marks.set(id, "tagged");
     for (const id of play.result?.hits ?? []) marks.set(id, "hit");
     for (const id of play.result?.missed ?? []) marks.set(id, "missed");
+    for (const id of play.result?.wrong ?? []) marks.set(id, "wrong");
+  } else if (mission.kind === "change" && play.kind === "change") {
+    for (const id of play.tagged) marks.set(id, "tagged");
+    // Nothing breaks here, so nothing goes dark: found files turn green, missed ones red.
+    for (const id of play.result?.near ?? []) marks.set(id, "option");
+    for (const id of play.result?.hits ?? []) marks.set(id, "found");
+    for (const id of play.result?.missed ?? []) marks.set(id, "skipped");
     for (const id of play.result?.wrong ?? []) marks.set(id, "wrong");
   }
   return marks;
@@ -219,5 +281,6 @@ export function cleanAnswer(before: Play, after: Play): boolean | null {
     return after.wrong.length > before.wrong.length ? false : null;
   }
   if (after.kind === "blast" && before.kind === "blast" && after.done && !before.done) return after.note?.ok ?? false;
+  if (after.kind === "change" && before.kind === "change" && after.done && !before.done) return after.note?.ok ?? false;
   return null;
 }

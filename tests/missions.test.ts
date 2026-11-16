@@ -92,7 +92,7 @@ describe("mission generators on every fixture", () => {
         expect(clueLength(mission.clue)).toBeGreaterThanOrEqual(RIDDLE.minClue);
         expect(mission.clue.toLowerCase()).not.toContain(target.node.name.toLowerCase());
         expect(target.districtId).toBe(mission.districtId);
-      } else {
+      } else if (mission.kind === "blast") {
         expect(mission.breaks.length).toBeGreaterThanOrEqual(BLAST.min);
         expect(mission.breaks.length).toBeLessThanOrEqual(BLAST.max);
         expect(mission.breaks).not.toContain(mission.targetId);

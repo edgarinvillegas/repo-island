@@ -1,6 +1,7 @@
 // HUD for building interiors: the prompt at the door, what the hall holds
 // while inside, and the code of the pad the player is standing on.
 import { useEffect, useRef, useState } from "react";
+import { useAi } from "../game/ai/store";
 import { fetchSource, highlightLines } from "../game/code";
 import { useGame, type LoadedWorld } from "../game/store";
 import type { GraphNode } from "../graph/types";
@@ -12,6 +13,7 @@ export function EnterPrompt({ world }: { world: LoadedWorld }) {
   const atId = useGame((s) => s.atBuildingId);
   const riding = useGame((s) => s.ridingStream !== null);
   const menu = useGame((s) => s.rideMenu);
+  const ai = useAi((s) => s.status?.enabled ?? false);
   const building = atId ? world.model.buildings.get(atId) : undefined;
   if (!building || riding || menu) return null;
   const rooms = building.rooms.length;
@@ -22,6 +24,11 @@ export function EnterPrompt({ world }: { world: LoadedWorld }) {
       <span>
         <kbd>R</kbd> roof or street
       </span>
+      {ai && building.landmark && (
+        <span className="oracle-hint">
+          <kbd>O</kbd> ask the oracle here
+        </span>
+      )}
     </p>
   );
 }
@@ -31,6 +38,8 @@ export function InsideCard({ world }: { world: LoadedWorld }) {
   const plan = useGame((s) => s.interior);
   const read = useGame((s) => s.read);
   const leave = useGame((s) => s.leave);
+  const ai = useAi((s) => s.status?.enabled ?? false);
+  const lessonOn = useAi((s) => s.lesson !== null);
   if (!plan) return null;
   const building = world.model.buildings.get(plan.buildingId)!;
   const district = world.layout.districts.find((d) => d.id === building.districtId);
@@ -68,6 +77,17 @@ export function InsideCard({ world }: { world: LoadedWorld }) {
           : "Rooms stand in file order."}{" "}
         A white bar marks a room the rest of the project can reach.
       </p>
+      {ai && world.hasSource && building.node.filePath && (
+        <button
+          type="button"
+          className="lesson-start"
+          disabled={lessonOn}
+          title="An OpenAI model reads this file and explains it in five steps on this diagram"
+          onClick={() => useAi.getState().startLesson(building.id)}
+        >
+          How it works, in five steps <kbd>L</kbd>
+        </button>
+      )}
       <button type="button" onClick={leave}>
         Leave <kbd>Enter</kbd>
       </button>
@@ -79,7 +99,7 @@ export function InsideCard({ world }: { world: LoadedWorld }) {
 const FILE_HEAD = 30;
 
 /** The real source of a node's line range, with line numbers and syntax colours. */
-function CodeExcerpt({ world, node, lines }: { world: LoadedWorld; node: GraphNode; lines: [number, number] }) {
+export function CodeExcerpt({ world, node, lines }: { world: LoadedWorld; node: GraphNode; lines: [number, number] }) {
   const [state, setState] = useState<{ html: string[] } | { message: string }>({ message: "Reading the file..." });
   const body = useRef<HTMLPreElement>(null);
   const filePath = node.filePath;
@@ -127,7 +147,10 @@ function CodeExcerpt({ world, node, lines }: { world: LoadedWorld; node: GraphNo
 export function PadCard({ world }: { world: LoadedWorld }) {
   const plan = useGame((s) => s.interior);
   const padId = useGame((s) => s.padId);
+  // A lesson being played has this place on screen.
+  const lessonOn = useAi((s) => s.lesson !== null);
   const pad = plan?.pads.find((p) => p.node.id === padId);
+  if (lessonOn) return null;
   if (!plan || !pad) {
     return plan ? (
       <p className="enter-prompt" role="status">

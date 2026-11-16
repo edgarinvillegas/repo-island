@@ -1,8 +1,9 @@
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { aiConfig, createAi } from "./server/ai.ts";
 import { readSource, sourceIndex } from "./server/source.ts";
 import { loadWorlds } from "./server/worlds.ts";
 
@@ -58,7 +59,38 @@ function worldsApi(): Plugin {
   };
 }
 
+/**
+ * Serves /api/ai/*: the oracle, lessons and change missions. The OpenAI key is
+ * read here, from the environment or `.env.local`, and never sent to the page.
+ */
+function aiApi(): Plugin {
+  const root = import.meta.dirname;
+  const envFile = resolve(root, ".env.local");
+  const configFile = resolve(root, "worlds.json");
+  const handle = createAi({
+    config: () => aiConfig(process.env, existsSync(envFile) ? readFileSync(envFile, "utf8") : null),
+    cacheRoot: resolve(root, ".cache"),
+    // Same guard as the code viewer: only files the world's graph names, inside its project.
+    source(name, path) {
+      const world = loadWorlds(configFile, process.env.UA_WORLD).find((w) => w.name === name);
+      if (!world?.graphFile) return null;
+      const result = readSource(sourceIndex(world.graphFile), path);
+      return result.ok ? result.text : null;
+    },
+  });
+  return {
+    name: "ua-game-ai",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        void handle(req, res).then((handled) => {
+          if (!handled) next();
+        });
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), worldsApi()],
+  plugins: [react(), worldsApi(), aiApi()],
   test: { include: ["tests/**/*.test.ts"] },
 });

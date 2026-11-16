@@ -8,10 +8,12 @@ import { LAYOUT, layoutWorld, type WorldLayout } from "../world/layout";
 import { buildFlows, type FlowNetwork } from "../world/flowNet";
 import { buildStreams, type StreamNetwork } from "../world/streamNet";
 import { bus } from "./events";
-import { buildMissions, nextMission, type Checkpoint, type MissionSet } from "./missions";
+import { buildMissions, nextMission, type ChangeMission, type Checkpoint, type MissionSet } from "./missions";
 import {
   blastReveal,
   blastToggle,
+  changeReveal,
+  changeToggle,
   cleanAnswer,
   flowPick,
   marksOf,
@@ -187,6 +189,10 @@ interface GameState {
   bestStreak: number;
   /** The tour's question being asked. */
   checkpoint: CheckpointState | null;
+  /** Buildings of a path the oracle lit, in order: their beams and edges glow. */
+  pathIds: readonly string[];
+  /** Counts changes to the world's mission list (change missions arrive after the world opens). */
+  missionRev: number;
 
   fetchWorlds(): Promise<void>;
   openWorld(name: string): Promise<void>;
@@ -238,6 +244,15 @@ interface GameState {
   /** Blast radius: tags a building as broken, or untags it (the inspected one by default). */
   blastTag(buildingId?: string): void;
   blastReveal(): void;
+  /** Change mission: tags a building as one to edit, or untags it (the inspected one by default). */
+  changeTag(buildingId?: string): void;
+  changeReveal(): void;
+  /** Puts the change missions made with AI on the board, in place of any that were there. */
+  setChangeMissions(missions: ChangeMission[]): void;
+  /** Counts the answer to a lesson's question; a right one is kept like a tour question. */
+  answerLesson(id: string, buildingId: string, correct: boolean): void;
+  /** Lights a path through these buildings, in order; an empty list puts it out. */
+  showPath(buildingIds: string[]): void;
   /** Answers the tour's question. */
   answerCheckpoint(buildingId: string): void;
   /** Forgets every mission score and the streak. */
@@ -311,6 +326,7 @@ const fresh = {
   play: null,
   marks: new Map<string, Mark>(),
   checkpoint: null,
+  pathIds: [] as readonly string[],
 };
 
 const TOUR_BEGIN: TourPosition = { step: 0, stop: 0 };
@@ -340,7 +356,8 @@ function flightTo(buildingId: string): TravelRequest | null {
 /** Sets the mission being played, and the marks the city shows for it. */
 function setPlay(play: Play | null): void {
   const mission = play ? useGame.getState().world?.missions.byId.get(play.missionId) : undefined;
-  useGame.setState({ play: mission ? play : null, marks: mission && play ? marksOf(mission, play) : new Map() });
+  // A mission's marks take the place of a path the oracle lit.
+  useGame.setState({ play: mission ? play : null, marks: mission && play ? marksOf(mission, play) : new Map(), pathIds: [] });
 }
 
 /** Counts an answer towards the streak. */
@@ -411,6 +428,7 @@ export const useGame = create<GameState>((set, get) => ({
   missionScores: {},
   streak: 0,
   bestStreak: 0,
+  missionRev: 0,
   ...fresh,
 
   async fetchWorlds() {
@@ -584,7 +602,7 @@ export const useGame = create<GameState>((set, get) => ({
     set({ boardOpen: false, rideMenu: false, rideFocus: null });
     setPlay(startPlay(mission));
     bus.emit("mission-started", { missionId, kind: mission.kind });
-    // A riddle starts wherever the player is: finding the place is the mission.
+    // A riddle or a change starts wherever the player is: finding the places is the mission.
     if (mission.kind === "flow") get().goToBuilding(mission.startId);
     else if (mission.kind === "blast") get().goToBuilding(mission.targetId);
   },
@@ -651,6 +669,50 @@ export const useGame = create<GameState>((set, get) => ({
     get().understand(mission.targetId);
     // The map is where the damage shows: the deleted file and what went dark with it.
     get().select(mission.targetId);
+  },
+
+  changeTag(buildingId) {
+    const { world, play, selectedId } = get();
+    const id = buildingId ?? selectedId;
+    if (!world || !id || !world.model.buildings.has(id) || play?.kind !== "change") return;
+    advance(changeToggle(play, id));
+  },
+
+  changeReveal() {
+    const { world, play } = get();
+    const mission = play && world?.missions.byId.get(play.missionId);
+    if (mission?.kind !== "change" || play?.kind !== "change" || play.done) return;
+    advance(changeReveal(mission, play));
+    for (const id of mission.touch) get().understand(id);
+  },
+
+  setChangeMissions(missions) {
+    const { world, play } = get();
+    if (!world) return;
+    // The list is changed in place: a new world object would rebuild the whole city.
+    const set = world.missions;
+    if (play?.kind === "change" && !missions.some((m) => m.id === play.missionId)) setPlay(null);
+    for (const mission of set.list) if (mission.kind === "change") set.byId.delete(mission.id);
+    set.list = [...set.list.filter((mission) => mission.kind !== "change"), ...missions];
+    for (const mission of missions) set.byId.set(mission.id, mission);
+    useGame.setState({ missionRev: get().missionRev + 1 });
+  },
+
+  answerLesson(id, buildingId, correct) {
+    if (get().mode !== "missions") return;
+    countAnswer(correct);
+    bus.emit("mission-step", { missionId: id, correct });
+    if (!correct) return;
+    get().understand(buildingId);
+    finish(id, "lesson", SCORE.checkpoint);
+  },
+
+  showPath(buildingIds) {
+    const { world, play } = get();
+    const ids = buildingIds.filter((id) => world?.model.buildings.has(id));
+    // While a mission is played the city's marks are the mission's.
+    if (play) set({ pathIds: ids });
+    else set({ pathIds: ids, marks: new Map(ids.map((id) => [id, "option" as Mark])) });
   },
 
   answerCheckpoint(buildingId) {

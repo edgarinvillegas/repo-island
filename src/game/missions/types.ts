@@ -39,7 +39,22 @@ export interface BlastMission {
   breaks: string[];
 }
 
-export type Mission = FlowMission | RiddleMission | BlastMission;
+/** "Make this change": tag the files that would have to be edited. Made with AI, checked against the graph. */
+export interface ChangeMission {
+  kind: "change";
+  id: string;
+  districtId: string;
+  /** The change asked for, in one sentence. */
+  task: string;
+  /** The buildings that have to be edited. */
+  touch: string[];
+  /** Buildings linked to a touched one: tagging them is not wrong, and earns nothing. */
+  near: string[];
+  /** Per touched building: what changes there. */
+  why: Record<string, string>;
+}
+
+export type Mission = FlowMission | RiddleMission | BlastMission | ChangeMission;
 export type MissionKind = Mission["kind"];
 
 /** The question at the end of a tour step, in Missions mode. */

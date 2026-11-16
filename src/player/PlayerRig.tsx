@@ -4,6 +4,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import type { PerspectiveCamera } from "three";
+import { useAi } from "../game/ai/store";
 import { bus } from "../game/events";
 import { useGame, type LoadedWorld, type TravelRequest } from "../game/store";
 import { inDoorway, INTERIOR, padAt, portalAt, type InteriorPlan } from "../world/interiorPlan";
@@ -285,6 +286,28 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (game.code) return;
       keys.current.add(e.code);
       if (e.code === "KeyB") game.toggleFiles();
+      // The AI keys do nothing without an OpenAI key on the server.
+      const ai = useAi.getState();
+      if (ai.status?.enabled) {
+        if (e.code === "KeyO") {
+          // The key that opened the oracle must not be typed into it.
+          e.preventDefault();
+          if (ai.oracleOpen) ai.closeOracle();
+          else ai.openOracle();
+        }
+        const quiz = ai.lesson?.quiz;
+        const answer = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+        if (answer && quiz && quiz.picked === null) {
+          ai.lessonAnswer(Number(answer[1]) - 1);
+          return;
+        }
+        if (e.code === "KeyL") {
+          // L: the lesson of the building the player is in or at; then its next step.
+          const id = game.interior?.buildingId ?? game.atBuildingId ?? game.selectedId;
+          if (ai.lesson) ai.lessonMove(1);
+          else if (id) ai.startLesson(id);
+        }
+      }
       if (game.mode === "missions") {
         if (e.code === "KeyJ") game.toggleBoard();
         const mission = game.play ? world.missions.byId.get(game.play.missionId) : undefined;
@@ -303,6 +326,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
         }
         if (e.code === "KeyY" && mission?.kind === "riddle") game.riddleGuess();
         if (e.code === "KeyY" && mission?.kind === "blast") game.blastTag();
+        if (e.code === "KeyY" && mission?.kind === "change") game.changeTag();
         if (e.code === "KeyH" && mission?.kind === "riddle") game.riddleHint();
       }
       if (e.code === "KeyV") {

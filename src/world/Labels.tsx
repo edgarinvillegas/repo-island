@@ -71,9 +71,10 @@ export function DistrictLabels({ world }: { world: LoadedWorld }) {
   // Missions mode: a district shows its missions, and a tick once all are done.
   const missionsOn = useGame((s) => s.mode === "missions");
   const scores = useGame((s) => s.missionScores);
+  const rev = useGame((s) => s.missionRev);
   const progress = useMemo(
     () => (missionsOn ? districtProgress(world.missions, scores) : new Map()),
-    [world, missionsOn, scores],
+    [world, missionsOn, scores, rev],
   );
   return (
     <div className="district-labels">

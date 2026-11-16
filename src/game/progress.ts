@@ -45,6 +45,12 @@ export interface KnownIds {
 
 export const saveKey = (world: string) => `ua-game:save:${world}`;
 
+/**
+ * Scores made with AI: change missions and lesson questions. They are fetched
+ * after the world opens, so a save keeps them without knowing them.
+ */
+export const isAiScore = (id: string): boolean => id.startsWith("change:") || id.startsWith("lesson:");
+
 export function emptySave(world: string): SaveData {
   return {
     version: 2,
@@ -103,7 +109,7 @@ export function parseSave(text: string | null, world: string, known?: KnownIds):
     const missions: Record<string, number> = {};
     if (raw.missions && typeof raw.missions === "object" && !Array.isArray(raw.missions)) {
       for (const [id, score] of Object.entries(raw.missions as Record<string, unknown>)) {
-        if (typeof score === "number" && score >= 0 && (!known?.missions || known.missions.has(id))) missions[id] = score;
+        if (typeof score === "number" && score >= 0 && (!known?.missions || known.missions.has(id) || isAiScore(id))) missions[id] = score;
       }
     }
     const count = (value: unknown) => (typeof value === "number" && value >= 0 ? Math.floor(value) : 0);

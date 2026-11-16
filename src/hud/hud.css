@@ -2560,3 +2560,460 @@ kbd {
   border: 1px dashed rgba(201, 166, 255, 0.7);
   border-radius: 5px;
 }
+
+/* AI: the oracle, the notice before anything is sent, lessons, change missions */
+
+.oracle,
+.ai-notice {
+  --neon: #c9a6ff;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--neon) 40%, transparent);
+  border-radius: 12px;
+  backdrop-filter: blur(10px);
+}
+
+.top-bar nav .oracle-button {
+  color: #e7d9ff;
+  border-color: color-mix(in srgb, #c9a6ff 55%, transparent);
+}
+
+.oracle {
+  position: absolute;
+  top: 96px;
+  left: 12px;
+  bottom: 300px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 24px));
+  min-height: 260px;
+  padding: 12px 14px 10px;
+  border-left: 2px solid var(--neon);
+  box-shadow: 0 12px 50px rgba(0, 0, 0, 0.5);
+}
+
+/* The oracle takes the tour card's place while it is open. */
+.hud.oracle-open .tour-card,
+.hud.oracle-open .file-tree {
+  display: none;
+}
+
+.oracle header {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.oracle .kicker,
+.ai-notice .kicker,
+.lesson-card .kicker {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--neon);
+}
+
+.oracle h2 {
+  margin: 2px 0 0;
+  font: 600 15px/1.3 ui-monospace, Menlo, monospace;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.oracle .close,
+.lesson-card .close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: none;
+}
+
+.lesson-card .close {
+  align-self: flex-end;
+  margin: -6px -10px -20px 0;
+}
+
+.oracle .close:hover,
+.lesson-card .close:hover {
+  color: #fff;
+}
+
+.oracle .log {
+  flex: 1;
+  min-height: 0;
+  margin: 8px -6px;
+  padding: 0 6px;
+  overflow-y: auto;
+  font-size: 13px;
+}
+
+.oracle .log p {
+  margin: 0 0 8px;
+}
+
+.oracle .question {
+  width: fit-content;
+  max-width: 92%;
+  margin-left: auto;
+  padding: 5px 10px;
+  color: #fff;
+  background: color-mix(in srgb, var(--neon) 16%, transparent);
+  border-radius: 10px 10px 2px 10px;
+}
+
+.oracle .answer p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.oracle .answer code {
+  padding: 0 3px;
+  font: 12px ui-monospace, Menlo, monospace;
+  color: #ffd9a0;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 3px;
+}
+
+.oracle button.name,
+.lesson-card button.name {
+  padding: 0;
+  font: 12px ui-monospace, Menlo, monospace;
+  color: #fff;
+  text-align: left;
+  text-decoration: underline dotted color-mix(in srgb, var(--neon) 80%, transparent);
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+}
+
+.oracle button.name:hover,
+.oracle button.name:focus-visible {
+  color: var(--neon);
+  outline: none;
+}
+
+.oracle .answer .path {
+  padding: 6px 8px;
+  white-space: normal;
+  background: color-mix(in srgb, var(--neon) 8%, transparent);
+  border-left: 2px solid var(--neon);
+  border-radius: 0 6px 6px 0;
+}
+
+.oracle .answer .path b {
+  margin-right: 4px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--neon);
+}
+
+.oracle .caret {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--neon);
+  animation: oracle-caret 0.9s steps(2) infinite;
+}
+
+@keyframes oracle-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oracle .caret {
+    animation: none;
+  }
+}
+
+.oracle .suggestions {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oracle .suggestions button {
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 13px;
+  text-align: left;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.oracle .suggestions button:hover,
+.oracle .suggestions button:focus-visible {
+  color: #fff;
+  border-color: var(--neon);
+  outline: none;
+}
+
+.oracle form {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.oracle textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  font: inherit;
+  font-size: 13px;
+  color: #fff;
+  resize: none;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.oracle textarea:focus {
+  border-color: var(--neon);
+  outline: none;
+}
+
+.oracle footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 11px;
+}
+
+.oracle .primary,
+.ai-notice .actions button,
+.lesson-card .actions button,
+.mission-board .ai-offer .primary,
+.inside-card .lesson-start {
+  padding: 5px 12px;
+  font-size: 13px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.oracle .primary,
+.ai-notice .actions button.primary,
+.lesson-card .actions button.primary,
+.mission-board .ai-offer .primary {
+  color: #fff;
+  background: color-mix(in srgb, var(--neon) 22%, transparent);
+  border-color: color-mix(in srgb, var(--neon) 70%, transparent);
+}
+
+.oracle button:disabled,
+.lesson-card .actions button:disabled,
+.mission-board .ai-offer button:disabled,
+.inside-card .lesson-start:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.oracle .quiet {
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+}
+
+.oracle .quiet:hover:enabled {
+  color: #fff;
+}
+
+.oracle .note,
+.lesson-card .note,
+.mission-board .ai-offer .note {
+  margin: 6px 0;
+  padding: 5px 9px;
+  font-size: 13px;
+  border-left: 2px solid;
+  border-radius: 0 6px 6px 0;
+}
+
+.oracle .note.bad,
+.lesson-card .note.bad,
+.mission-board .ai-offer .note.bad {
+  color: #ffb3bf;
+  background: rgba(255, 51, 85, 0.1);
+  border-color: #ff3355;
+}
+
+.lesson-card .note.ok {
+  color: #b6ffd6;
+  background: rgba(73, 255, 154, 0.1);
+  border-color: #49ff9a;
+}
+
+.ai-notice {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 9;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 18px 22px 16px;
+  box-shadow: 0 12px 80px rgba(0, 0, 0, 0.75);
+}
+
+.ai-notice h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  color: #fff;
+}
+
+.ai-notice p,
+.ai-notice ul {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.ai-notice ul {
+  padding-left: 18px;
+}
+
+.ai-notice code {
+  font: 12px ui-monospace, Menlo, monospace;
+  color: #ffd9a0;
+}
+
+.ai-notice .actions,
+.lesson-card .actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* A lesson takes the pad card's place indoors. */
+.lesson-card {
+  --neon: #ffc233;
+}
+
+.lesson-card .inside-hint {
+  color: var(--muted);
+}
+
+.lesson-card .inside-hint b {
+  font-family: ui-monospace, Menlo, monospace;
+  color: var(--neon);
+}
+
+.lesson-card h3 {
+  margin: 4px 0 8px;
+  font-size: 15px;
+  color: #fff;
+}
+
+.lesson-card .options {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-card .options button {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.lesson-card .options strong {
+  font-weight: 500;
+}
+
+.lesson-card .options button:hover:enabled,
+.lesson-card .options button:focus-visible {
+  color: #fff;
+  border-color: var(--neon);
+  outline: none;
+}
+
+.lesson-card .options button:disabled {
+  cursor: default;
+}
+
+.lesson-card .options button.right {
+  color: #b6ffd6;
+  border-color: #49ff9a;
+  background: rgba(73, 255, 154, 0.1);
+}
+
+.lesson-card .options button.wrong {
+  color: #ffb3bf;
+  border-color: #ff3355;
+  background: rgba(255, 51, 85, 0.1);
+}
+
+.inside-card .lesson-start {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  color: #ffe9b0;
+  border-color: color-mix(in srgb, #ffc233 55%, transparent);
+}
+
+.inside-card .lesson-start:hover:enabled {
+  color: #fff;
+  border-color: #ffc233;
+}
+
+.enter-prompt .oracle-hint kbd {
+  color: #c9a6ff;
+  border-color: color-mix(in srgb, #c9a6ff 55%, transparent);
+}
+
+.mission-board .ai-offer {
+  padding: 10px 12px;
+  border: 1px dashed color-mix(in srgb, var(--neon) 45%, transparent);
+  border-radius: 10px;
+}
+
+.mission-board .ai-offer h3 {
+  margin: 0 0 4px;
+}
+
+.lesson-card code {
+  padding: 0 3px;
+  font: 12px ui-monospace, Menlo, monospace;
+  color: #ffe2a8;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 3px;
+}
+
+/* One more button in the bar: its labels stay on one line. */
+.top-bar nav button {
+  padding: 8px 11px;
+  white-space: nowrap;
+}
+
+/* Indoors the card of the building sits where the radar is, and is taller. */
+.hud:has(.inside-card) .oracle {
+  bottom: calc(42vh + 24px);
+}

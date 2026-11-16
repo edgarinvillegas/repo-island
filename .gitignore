@@ -5,5 +5,8 @@ dist/
 .vite/
 coverage/
 
+# Generated AI lessons and change missions, one folder per world
+.cache/
+
 # Browser automation output
 .playwright-mcp/
