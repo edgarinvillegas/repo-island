@@ -1,18 +1,18 @@
-// With the ride list open, every stream on offer gets a numbered tag over the
-// building it leads to, so the beams can be told apart from a roof: the tag
-// carries the same number as its row in the list. A tag out of view is pinned
-// to the edge of the screen with an arrow. Pointing at a tag (the dot in the
-// centre with the mouse captured, or the pointer otherwise) picks its stream:
-// the beam flares and a click rides it. Plain DOM in the HUD; a tracker in
-// the scene moves the tags.
+// With the ride list open, the city is for picking a stream. Each beam on
+// offer whose target building is on screen ends at a small badge with the
+// same number as its row in the list. Pointing at a beam (the pointer, or the
+// dot in the centre with the mouse captured) picks it: it flares, its row
+// lights up, and a click rides it. Buildings stop reacting to the pointer
+// meanwhile. Plain DOM badges in the HUD; a tracker in the scene moves them
+// and does the picking.
 import { useFrame } from "@react-three/fiber";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { importance } from "../graph/connections";
 import { useGame, type LoadedWorld } from "../game/store";
 import { placeLabels, type LabelAnchor } from "./LinkLabels";
 import { LINK_COLORS } from "./palette";
-import { rideOptions, type RideOption } from "./streamNet";
+import { rideOptions, type RideOption, type Stream } from "./streamNet";
 
 /** The streams offered for riding from a building, in list order. */
 export function rideOptionsOf(world: LoadedWorld, fromId: string | null): RideOption[] {
@@ -27,49 +27,67 @@ export function useRideOptions(world: LoadedWorld): RideOption[] {
   return useMemo(() => (open ? rideOptionsOf(world, fromId) : []), [world, open, fromId]);
 }
 
-/** Tag elements by stream index, shared between the HUD and the tracker. */
+/** Badge elements by stream index, shared between the HUD and the tracker. */
 const elements = new Map<string, HTMLElement>();
 
-/** Rendered in the HUD. */
+/** Rendered in the HUD. Badges do not take the pointer: the beams do. */
 export function RideTags({ world }: { world: LoadedWorld }) {
   const options = useRideOptions(world);
   const focus = useGame((s) => s.rideFocus?.stream ?? null);
-  const focusRide = useGame((s) => s.focusRide);
-  const rideStreamFrom = useGame((s) => s.rideStreamFrom);
   return (
     <div className="link-labels">
-      {options.map((option, index) => {
-        const other = world.model.buildings.get(option.otherId)!;
-        return (
-          <button
-            key={option.stream}
-            type="button"
-            className={option.stream === focus ? "link-label ride-tag focus" : "link-label ride-tag"}
-            style={{ "--dir": option.reverse ? LINK_COLORS.in : LINK_COLORS.out } as React.CSSProperties}
-            title={`Ride the stream to ${other.node.filePath ?? other.label}`}
-            ref={(el) => {
-              if (el) elements.set(String(option.stream), el);
-              else elements.delete(String(option.stream));
-            }}
-            onPointerEnter={() => focusRide(option.stream)}
-            onPointerLeave={() => focusRide(null)}
-            onClick={() => rideStreamFrom(option.stream, option.reverse)}
-          >
-            <b className="pointer" aria-hidden="true" />
-            <kbd>{index + 1}</kbd>
-            {other.label}
-            <small>{option.reverse ? "used by" : "uses"}</small>
-          </button>
-        );
-      })}
+      {options.map((option, index) => (
+        <span
+          key={option.stream}
+          className={option.stream === focus ? "link-label ride-tag focus" : "link-label ride-tag"}
+          style={{ "--dir": option.reverse ? LINK_COLORS.in : LINK_COLORS.out } as React.CSSProperties}
+          aria-hidden="true"
+          ref={(el) => {
+            if (el) elements.set(String(option.stream), el);
+            else elements.delete(String(option.stream));
+          }}
+        >
+          <kbd>{index + 1}</kbd>
+        </span>
+      ))}
     </div>
   );
 }
 
-/** How close to the dot in the centre a tag must be to count as pointed at, in pixels. */
-const AIM_RADIUS = 110;
+/** A beam counts as pointed at within this many pixels of it. */
+const PICK_PIXELS = 26;
+/** Points sampled along each arc for picking. */
+const SAMPLES = 40;
+/**
+ * The part of each arc next to the player's building is left out of the
+ * picking: every beam starts there, so they are bunched together.
+ */
+const SKIP = 0.22;
 
-/** Rendered inside the Canvas: moves the tags, and picks the one under the dot. */
+/** Where the pointer is, and whether it is over the 3D view (not over a panel). */
+const pointer = { x: 0, y: 0, overView: false };
+
+/** A point of a stream's arc at `t`, as drawn by the stream shader. */
+export function arcPoint(stream: Stream, t: number, out: THREE.Vector3): THREE.Vector3 {
+  return out.set(
+    stream.from.x + (stream.to.x - stream.from.x) * t,
+    stream.from.y + (stream.to.y - stream.from.y) * t + 4 * stream.rise * t * (1 - t),
+    stream.from.z + (stream.to.z - stream.from.z) * t,
+  );
+}
+
+/** Distance from a point to a segment, in 2D. */
+function segmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const length = dx * dx + dy * dy;
+  const t = length > 0 ? Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / length)) : 0;
+  return Math.hypot(px - ax - dx * t, py - ay - dy * t);
+}
+
+const sample = new THREE.Vector3();
+
+/** Rendered inside the Canvas: moves the badges and picks the beam under the pointer. */
 export function RideTagTracker({ world }: { world: LoadedWorld }) {
   const options = useRideOptions(world);
   const anchors = useMemo(
@@ -81,20 +99,64 @@ export function RideTagTracker({ world }: { world: LoadedWorld }) {
     [world, options],
   );
 
-  useFrame(({ camera, size }) => {
-    if (anchors.length === 0) return;
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+      pointer.overView = e.target instanceof HTMLCanvasElement;
+    };
+    window.addEventListener("pointermove", onMove);
+    return () => window.removeEventListener("pointermove", onMove);
+  }, []);
+
+  useFrame(({ camera, size, gl }) => {
+    if (anchors.length === 0) {
+      if (gl.domElement.style.cursor) gl.domElement.style.cursor = "";
+      return;
+    }
     const game = useGame.getState();
-    let aimed: number | null = null;
-    let nearest = AIM_RADIUS;
-    placeLabels(anchors, elements, camera, size, game.interior !== null, (id, x, y, onScreen) => {
-      const off = Math.hypot(x - size.width / 2, y - size.height / 2);
-      if (onScreen && off < nearest) {
-        nearest = off;
-        aimed = Number(id);
-      }
+    // Only targets in view get a badge: one off screen would point at nothing the player can see.
+    placeLabels(anchors, elements, camera, size, game.interior !== null, (id, _x, _y, onScreen) => {
+      if (!onScreen) elements.get(id)!.style.visibility = "hidden";
     });
-    // With the mouse captured there is no pointer: the dot in the centre does the pointing.
-    if (game.locked) game.focusRide(aimed);
+
+    // The beam under the pointer, or under the dot with the mouse captured.
+    // Over a panel the list does the pointing, so the beams leave it alone.
+    if (!game.locked && !pointer.overView) return;
+    const rect = gl.domElement.getBoundingClientRect();
+    const px = game.locked ? size.width / 2 : pointer.x - rect.left;
+    const py = game.locked ? size.height / 2 : pointer.y - rect.top;
+    let best: number | null = null;
+    let bestDistance = PICK_PIXELS;
+    for (const option of options) {
+      const stream = world.streams.list[option.stream];
+      // The player's building is the source of a "uses" beam and the target of a "used by" one.
+      const from = option.reverse ? 0 : SKIP;
+      const to = option.reverse ? 1 - SKIP : 1;
+      let lastX = 0;
+      let lastY = 0;
+      let last = false;
+      for (let i = 0; i <= SAMPLES; i++) {
+        arcPoint(stream, from + ((to - from) * i) / SAMPLES, sample).project(camera);
+        // Behind the camera the projection is meaningless.
+        const visible = sample.z < 1 && sample.z > -1;
+        const x = (sample.x * 0.5 + 0.5) * size.width;
+        const y = (-sample.y * 0.5 + 0.5) * size.height;
+        if (visible && last) {
+          const distance = segmentDistance(px, py, lastX, lastY, x, y);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            best = option.stream;
+          }
+        }
+        lastX = x;
+        lastY = y;
+        last = visible;
+      }
+    }
+    game.focusRide(best);
+    const cursor = best !== null && !game.locked ? "pointer" : "";
+    if (gl.domElement.style.cursor !== cursor) gl.domElement.style.cursor = cursor;
   });
   return null;
 }

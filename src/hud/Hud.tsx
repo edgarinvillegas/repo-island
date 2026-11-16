@@ -174,9 +174,8 @@ function RideMenu({ world }: { world: LoadedWorld }) {
         </ol>
       )}
       <p className="muted">
-        Each beam ends at a tag with its number. <kbd>1</kbd>–<kbd>{Math.max(1, options.length)}</kbd> ride ·{" "}
-        {locked ? "aim the dot at a tag and click" : "point at a row to look that way, click a row or a tag"} ·{" "}
-        <kbd>T</kbd> close
+        <kbd>1</kbd>–<kbd>{Math.max(1, options.length)}</kbd> ride · {locked ? "aim the dot at a beam" : "point at a beam or a row"}{" "}
+        and click · <kbd>R</kbd> up to the roof, where the beams fan out · <kbd>T</kbd> close
       </p>
     </aside>
   );
@@ -377,7 +376,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
             <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump, again to double jump, hold for
             jetpack · release to glide · <b>C</b> drop fast in the air · <b>{locked ? "Click" : "F"}</b>{" "}
             inspect the building under the dot · <b>V</b> read its code · <b>Enter</b> go inside (both light it fully) ·{" "}
-            <b>T</b> pick a stream to ride · <b>B</b> files · <b>N</b> next tour stop ·{" "}
+            <b>T</b> pick a stream to ride · <b>R</b> up to the roof · <b>B</b> files · <b>N</b> next tour stop ·{" "}
             <b>Scroll</b> zoom to satellite · {locked ? "Esc: free the mouse" : "Click: mouse look"}
           </>
         )}

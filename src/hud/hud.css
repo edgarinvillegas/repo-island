@@ -1688,12 +1688,17 @@ kbd {
   box-shadow: 0 0 8px -1px var(--dir);
 }
 
+/* A badge over the building a beam leads to: just the number, never in the pointer's way. */
+.ride-tag {
+  padding: 2px;
+  pointer-events: none;
+  cursor: default;
+}
+
 .ride-tag.focus {
   z-index: 1;
-  background: color-mix(in srgb, var(--dir) 30%, rgba(5, 6, 13, 0.95));
   border-color: #fff;
-  box-shadow: 0 0 18px var(--dir);
-  scale: 1.15;
+  box-shadow: 0 0 16px var(--dir);
 }
 
 .ride-menu li span {

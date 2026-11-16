@@ -203,8 +203,10 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
 
     const onDown = (e: PointerEvent) => {
       if (locked()) {
-        // With the ride list open, a click rides the stream under the dot.
-        if (e.button === 0 && !rideFocused()) inspect();
+        // With the ride list open, a click rides the beam under the dot and inspects nothing.
+        if (e.button !== 0) return;
+        if (useGame.getState().rideMenu) rideFocused();
+        else inspect();
         return;
       }
       drag = { x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey, moved: 0 };
@@ -242,7 +244,9 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       const click = drag && drag.moved < 5 && drag.button === 0;
       drag = null;
       if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-      // At street level a plain click captures the mouse for looking around.
+      // A click on a beam of the ride list rides it. Otherwise, at street
+      // level, a plain click captures the mouse for looking around.
+      if (click && rideFocused()) return;
       if (click && !useGame.getState().mapView) lock();
     };
     const onWheel = (e: WheelEvent) => {
@@ -288,7 +292,13 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       }
       if (e.code === "KeyP" && game.tourMode === "on") game.tourMove(-1);
       if (game.interior) return;
-      if (e.code === "KeyF") inspect();
+      // With the ride list open the city is for picking a stream, not a building.
+      if (e.code === "KeyF" && !game.rideMenu) inspect();
+      // R: up onto the roof of the building the player is at, where the beams fan out.
+      if (e.code === "KeyR" && !game.mapView) {
+        const id = game.atBuildingId ?? game.selectedId;
+        if (id) game.toRoof(id);
+      }
       if (e.code === "KeyG" && game.selectedId) game.goToBuilding(game.selectedId);
       if (e.code === "KeyM") game.zoomTo(game.mapView ? CAMERA.streetDistance : Infinity);
       // T opens the list of streams to ride; a number rides one.
@@ -550,7 +560,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       useGame.setState({ mapView });
       if (mapView && document.pointerLockElement) document.exitPointerLock();
     }
-    if (game.locked && r.frame % 3 === 0) game.hover(aimRef.current(900));
+    if (game.locked && r.frame % 3 === 0) game.hover(game.rideMenu ? null : aimRef.current(900));
     r.sinceNearCheck += dt;
     if (r.inside) {
       // Indoors: the terminal the player stands at is read; the doorway leads out.

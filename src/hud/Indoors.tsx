@@ -19,6 +19,9 @@ export function EnterPrompt({ world }: { world: LoadedWorld }) {
     <p className="enter-prompt" role="status">
       <kbd>Enter</kbd> Go inside <strong>{building.node.name}</strong>
       <span>{rooms === 0 ? "its links, no rooms" : `a diagram of ${rooms} room${rooms === 1 ? "" : "s"}`}</span>
+      <span>
+        <kbd>R</kbd> up to the roof
+      </span>
     </p>
   );
 }

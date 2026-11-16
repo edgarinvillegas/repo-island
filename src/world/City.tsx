@@ -395,7 +395,8 @@ export function City({ world }: { world: LoadedWorld }) {
         // Indoors the city is hidden and must not react.
         if (document.pointerLockElement || useGame.getState().interior) return;
         event.stopPropagation();
-        useGame.getState().hover(ownerOf(event));
+        // With the ride list open the beams take the pointer, not the buildings.
+        useGame.getState().hover(useGame.getState().rideMenu ? null : ownerOf(event));
       }}
       onPointerOut={() => {
         if (!document.pointerLockElement) useGame.getState().hover(null);
@@ -403,7 +404,7 @@ export function City({ world }: { world: LoadedWorld }) {
       onClick={(event: ThreeEvent<MouseEvent>) => {
         // Picking by click belongs to the map view; at street level a click
         // captures the mouse. A drag that ends on a building is a camera move.
-        if (!useGame.getState().mapView || event.delta > 5) return;
+        if (!useGame.getState().mapView || useGame.getState().rideMenu || event.delta > 5) return;
         event.stopPropagation();
         useGame.getState().select(ownerOf(event));
       }}
