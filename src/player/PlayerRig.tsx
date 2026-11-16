@@ -10,6 +10,7 @@ import { inDoorway, INTERIOR, padAt, portalAt, type InteriorPlan } from "../worl
 import { rideOptionsOf } from "../world/RideTags";
 import { LAYOUT } from "../world/layout";
 import { sharedUniforms } from "../world/shared";
+import { roofTop } from "../world/buildings";
 import { heightGrid, planRide, reversed } from "../world/streamNet";
 import {
   altitudeDistance,
@@ -295,10 +296,12 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (game.interior) return;
       // With the ride list open the city is for picking a stream, not a building.
       if (e.code === "KeyF" && !game.rideMenu) inspect();
-      // R: up onto the roof of the building the player is at, where the beams fan out.
+      // R: up onto the roof of the building the player is at, where the beams
+      // fan out; from a roof, back down to the street in front of it.
       if (e.code === "KeyR" && !game.mapView) {
         const id = game.atBuildingId ?? game.selectedId;
-        if (id) game.toRoof(id);
+        if (id && onRoof(rig()) && game.atBuildingId === id) game.toStreet(id);
+        else if (id) game.toRoof(id);
       }
       if (e.code === "KeyG" && game.selectedId) game.goToBuilding(game.selectedId);
       if (e.code === "KeyM") game.zoomTo(game.mapView ? CAMERA.streetDistance : Infinity);
@@ -401,7 +404,10 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       const lot = world.layout.lots.get(targetId);
       if (!lot) return;
       const from = { x: r.player.x, y: r.player.y, z: r.player.z };
-      const plan = planRide(stream, from, lot, grid);
+      // A ride keeps the level it starts from: roof to roof, or street to street.
+      const target = world.model.buildings.get(targetId)!;
+      const roof = onRoof(r) ? roofTop(lot, target.complexity, target.role) : undefined;
+      const plan = planRide(stream, from, lot, grid, roof);
       r.flight = { point: plan.point, duration: plan.duration, elapsed: 0, mode: "ride", face: plan.face };
       // Look along the stream, a little from above, to watch the city pass.
       r.yawGoal = yawToward(stream.from.x, stream.from.z, stream.to.x, stream.to.z);
@@ -482,7 +488,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
         p.vx = p.vy = p.vz = 0;
         p.airTime = 0;
         r.sinceNearCheck = 1;
-        if (f.face) {
+        if (f.face && Math.hypot(f.face.x - p.x, f.face.z - p.z) > 0.5) {
           r.yawGoal = yawToward(p.x, p.z, f.face.x, f.face.z);
           r.pitch = CAMERA.defaultPitch;
         }
@@ -592,6 +598,9 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
 
   return null;
 }
+
+/** The player is standing on a roof, not on the street and not in the air. */
+const onRoof = (r: Rig): boolean => !r.inside && !r.flight && r.player.grounded && r.player.y > 1;
 
 function viewState(r: Rig) {
   return {

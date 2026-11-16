@@ -164,6 +164,26 @@ describe("streams", () => {
     }
   });
 
+  it("lands on the target's roof when asked, rising onto a higher part first", () => {
+    const { layout, streams } = worldOf(largeGraph(120));
+    const grid = heightGrid(layout);
+    for (const stream of streams.list.slice(0, 40)) {
+      const lot = layout.lots.get(stream.link.target)!;
+      const roof = { x: lot.x + lot.w / 2, y: lot.h + 3, z: lot.z + lot.d / 2 };
+      const ride = planRide(stream, stream.from, lot, grid, roof);
+      expectNear(ride.point(1), roof);
+      expect(ride.drop).toEqual(roof);
+      // Never below the roof once over it: it rises before it moves across.
+      for (let i = 300; i <= 400; i++) {
+        const point = ride.point(i / 400);
+        const over = point.x > lot.x && point.x < lot.x + lot.w && point.z > lot.z && point.z < lot.z + lot.d;
+        if (over) expect(point.y).toBeGreaterThanOrEqual(lot.h - 1e-6);
+      }
+      // Facing on along the stream, not back at the roof just landed on.
+      expect(Math.hypot(ride.face.x - roof.x, ride.face.z - roof.z)).toBeGreaterThan(0.5);
+    }
+  });
+
   it("joins a stream from far away with a fast hop, and rides it backwards", () => {
     const { layout, streams } = worldOf(largeGraph(120));
     const grid = heightGrid(layout);

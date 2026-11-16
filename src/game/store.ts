@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { parseGraph } from "../graph/load";
 import { buildModel, type WorldModel } from "../graph/model";
 import { planInterior, type InteriorPlan } from "../world/interiorPlan";
-import { buildingParts } from "../world/buildings";
+import { roofTop } from "../world/buildings";
 import { LAYOUT, layoutWorld, type WorldLayout } from "../world/layout";
 import { buildFlows, type FlowNetwork } from "../world/flowNet";
 import { buildStreams, type StreamNetwork } from "../world/streamNet";
@@ -153,6 +153,8 @@ interface GameState {
   goToBuilding(buildingId: string): void;
   /** Flies the player onto the highest roof of a building. */
   toRoof(buildingId: string): void;
+  /** Flies the player down to the street in front of a building. */
+  toStreet(buildingId: string): void;
   goToDistrict(districtId: string): void;
   zoomTo(distance: number): void;
   enterDistrict(districtId: string): void;
@@ -550,8 +552,13 @@ export const useGame = create<GameState>((set, get) => ({
     const lot = world?.layout.lots.get(buildingId);
     if (!building || !lot || interior) return;
     // The flight lands on whatever is highest under the point: aim at the top part.
-    const top = buildingParts(lot, building.complexity, building.role).reduce((a, b) => (b.y + b.h > a.y + a.h ? b : a));
-    set({ travel: { seq: ++seq, x: top.cx, z: top.cz } });
+    const top = roofTop(lot, building.complexity, building.role);
+    set({ travel: { seq: ++seq, x: top.x, z: top.z } });
+  },
+
+  toStreet(buildingId) {
+    const travel = travelTo(buildingId);
+    if (travel && !get().interior) set({ travel });
   },
 
   goToDistrict(districtId) {

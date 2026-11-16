@@ -116,3 +116,9 @@ export function buildingParts(lot: Lot, complexity: Complexity, role: Role = "co
   }
   return parts;
 }
+
+/** The centre of a building's highest roof: where a flight or a ride onto the roof sets down. */
+export function roofTop(lot: Lot, complexity: Complexity, role: Role = "code"): { x: number; y: number; z: number } {
+  const top = buildingParts(lot, complexity, role).reduce((a, b) => (b.y + b.h > a.y + a.h ? b : a));
+  return { x: top.cx, y: top.y + top.h, z: top.cz };
+}

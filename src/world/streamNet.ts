@@ -293,15 +293,18 @@ export function frontOf(lot: Lot): Point3 {
  * A ride along a stream, from wherever the player is. Three parts: getting
  * on (stepping up when close, a fast hop over the roofs when far), the arc
  * itself, and the landing: across the target's roof and down to the street
- * in front of it.
+ * in front of it, or, given `roof`, onto that point of the target's roof.
  */
-export function planRide(stream: Stream, start: Point3, targetLot: Lot, grid?: HeightGrid): RidePlan {
+export function planRide(stream: Stream, start: Point3, targetLot: Lot, grid?: HeightGrid, roof?: Point3): RidePlan {
   const flat = Math.hypot(stream.to.x - stream.from.x, stream.to.z - stream.from.z);
   // Leave the arc a little before the roof centre, clear of a landmark's spire.
   const end = flat > 0 ? 1 - Math.min(0.4, RIDE.stopShort / flat) : 1;
   const arcEnd = { ...arcPoint(stream, end), y: stream.to.y };
-  const drop = frontOf(targetLot);
-  const face = stream.to;
+  const drop = roof ?? frontOf(targetLot);
+  // On a roof, keep looking the way the ride went; on the street, face the building.
+  const face = roof
+    ? { x: drop.x + (stream.to.x - stream.from.x), y: drop.y, z: drop.z + (stream.to.z - stream.from.z) }
+    : stream.to;
 
   // Getting on.
   const gap = distance3(start, stream.from);
@@ -340,8 +343,10 @@ export function planRide(stream: Stream, start: Point3, targetLot: Lot, grid?: H
     }
     const q = (t - j - a) / (1 - j - a);
     // Over the roof edge first, then down: the rider never cuts through a wall.
-    const h = smoother(clamp01(q / 0.55));
-    const v = smoother(clamp01((q - 0.55) / 0.45));
+    // Onto a higher part of a roof it is the other way round: up first, then across.
+    const rising = drop.y > arcEnd.y;
+    const h = smoother(clamp01(rising ? (q - 0.45) / 0.55 : q / 0.55));
+    const v = smoother(clamp01(rising ? q / 0.45 : (q - 0.55) / 0.45));
     return {
       x: arcEnd.x + (drop.x - arcEnd.x) * h,
       y: arcEnd.y + (drop.y - arcEnd.y) * v,
