@@ -11,6 +11,7 @@ import { Effects } from "./Effects";
 import { Interior } from "./Interior";
 import { LabelTracker } from "./Labels";
 import { LinkLabelTracker } from "./LinkLabels";
+import { RideTagTracker } from "./RideTags";
 import { Signs } from "./Signs";
 import { SKY } from "./palette";
 import { Beacons, Sky } from "./Sky";
@@ -87,6 +88,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
       <Character />
       <LabelTracker world={world} />
       <LinkLabelTracker world={world} />
+      <RideTagTracker world={world} />
       <Effects />
     </Canvas>
   );

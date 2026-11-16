@@ -4,13 +4,13 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import type { PerspectiveCamera } from "three";
-import { importance } from "../graph/connections";
 import { bus } from "../game/events";
 import { useGame, type LoadedWorld, type TravelRequest } from "../game/store";
-import { inDoorway, INTERIOR, terminalNear, type InteriorPlan } from "../world/interiorPlan";
+import { inDoorway, INTERIOR, padAt, portalAt, type InteriorPlan } from "../world/interiorPlan";
+import { rideOptionsOf } from "../world/RideTags";
 import { LAYOUT } from "../world/layout";
 import { sharedUniforms } from "../world/shared";
-import { heightGrid, planRide, reversed, rideOptions } from "../world/streamNet";
+import { heightGrid, planRide, reversed } from "../world/streamNet";
 import {
   altitudeDistance,
   CAMERA,
@@ -192,9 +192,19 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
     };
     aimRef.current = aim;
 
+    /** Rides the stream of the open ride list that is being pointed at. */
+    const rideFocused = (): boolean => {
+      const game = useGame.getState();
+      if (!game.rideMenu || !game.rideFocus) return false;
+      const option = rideOptionsOf(world, game.atBuildingId ?? game.selectedId).find((o) => o.stream === game.rideFocus!.stream);
+      if (option) game.rideStreamFrom(option.stream, option.reverse);
+      return option !== undefined;
+    };
+
     const onDown = (e: PointerEvent) => {
       if (locked()) {
-        if (e.button === 0) inspect();
+        // With the ride list open, a click rides the stream under the dot.
+        if (e.button === 0 && !rideFocused()) inspect();
         return;
       }
       drag = { x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey, moved: 0 };
@@ -237,7 +247,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
     };
     const onWheel = (e: WheelEvent) => {
       // Lists in the HUD keep their own scrolling.
-      if (e.target instanceof Element && e.target.closest(".info-panel, .search, .code-viewer, .file-tree")) return;
+      if (e.target instanceof Element && e.target.closest(".info-panel, .search, .code-viewer, .file-tree, .pad-card")) return;
       e.preventDefault();
       const r = rig();
       const lim = limitsRef.current;
@@ -264,11 +274,12 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (e.code === "KeyV") {
         // The code of what is in front of the player: the terminal indoors, else the building.
         const id = game.interior?.buildingId ?? game.selectedId ?? game.atBuildingId;
-        if (id) game.openCode(id, game.interior ? game.terminalId : null);
+        if (id) game.openCode(id, game.interior ? game.padId : null);
       }
       if (e.code === "Enter") {
         // The door: in from the street, or back out from anywhere inside.
         if (game.interior) game.leave();
+        else if (rideFocused()) return;
         else if (game.atBuildingId && !game.mapView) game.enter(game.atBuildingId);
       }
       if (e.code === "KeyN") {
@@ -285,8 +296,7 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (e.code === "KeyT") game.toggleRideMenu(game.rideMenu ? false : rideFrom !== null);
       const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
       if (digit && game.rideMenu && rideFrom) {
-        const rank = (id: string) => importance(world.model.buildings.get(id)!);
-        const option = rideOptions(world.streams, rank, rideFrom)[Number(digit[1]) - 1];
+        const option = rideOptionsOf(world, rideFrom)[Number(digit[1]) - 1];
         if (option) game.rideStreamFrom(option.stream, option.reverse);
       }
       if (e.code === "Escape") game.toggleRideMenu(false);
@@ -395,6 +405,15 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (state.interior !== previous.interior) syncInterior(state.interior);
       if (state.travel && state.travel !== previous.travel) startFlight(state.travel);
       if (state.ride && state.ride !== previous.ride) startRide(state.ride.stream, state.ride.reverse);
+      // A stream pointed at in the ride list: the camera swings to where it leads.
+      if (state.rideFocus?.turn && state.rideFocus !== previous.rideFocus && !r.flight && !r.inside) {
+        const stream = world.streams.list[state.rideFocus.stream];
+        const from = state.atBuildingId ?? state.selectedId;
+        const far = stream && (stream.link.source === from ? stream.to : stream.from);
+        if (far && Math.hypot(far.x - r.player.x, far.z - r.player.z) > 1) {
+          r.yawGoal = yawToward(r.player.x, r.player.z, far.x, far.z);
+        }
+      }
       if (state.zoom && state.zoom !== previous.zoom) {
         const lim = limitsRef.current;
         r.wantDistance = clamp(state.zoom.distance, lim.minDistance, lim.maxDistance);
@@ -538,14 +557,16 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (r.sinceNearCheck > 0.1) {
         r.sinceNearCheck = 0;
         const { plan } = r.inside;
-        game.atTerminal(terminalNear(plan, p.x, p.y, p.z)?.node.id ?? null);
-        if (inDoorway(plan, p.x, p.y, p.z)) game.leave();
+        game.atPad(p.grounded ? (padAt(plan, p.x, p.y, p.z)?.node.id ?? null) : game.padId);
+        const portal = portalAt(plan, p.x, p.y, p.z);
+        if (portal) game.takePortal(portal.buildingId);
+        else if (inDoorway(plan, p.x, p.y, p.z)) game.leave();
       }
     } else if (!r.flight && !r.intro && r.sinceNearCheck > 0.15) {
       // What the player is next to: lights go on, and its streams can be ridden.
       r.sinceNearCheck = 0;
       const near = buildingsNear(colliders, p.x, p.y, p.z, VISIT_RANGE);
-      if (near.ids.length > 0) game.visit(near.ids);
+      if (near.ids.length > 0) game.see(near.ids);
       const at = near.distance <= AT_RANGE ? near.closest : null;
       game.arriveAt(at);
     }

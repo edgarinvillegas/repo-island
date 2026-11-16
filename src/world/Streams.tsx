@@ -7,12 +7,12 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { importance } from "../graph/connections";
 import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
 import { LINK_COLORS } from "./palette";
 import { OUTPUT, sharedUniforms } from "./shared";
-import { beamStreams, PING, pingFrom, rideOptions } from "./streamNet";
+import { rideOptionsOf } from "./RideTags";
+import { beamStreams, PING, pingFrom } from "./streamNet";
 
 /** Ambient traffic shows within this distance of the player and fades out beyond. */
 export const TRAFFIC = { near: 260, far: 480 };
@@ -191,6 +191,7 @@ export function Streams({ world }: { world: LoadedWorld }) {
   const selectedId = useGame((s) => s.selectedId);
   const atBuildingId = useGame((s) => s.atBuildingId);
   const rideMenu = useGame((s) => s.rideMenu);
+  const rideFocus = useGame((s) => s.rideFocus?.stream ?? null);
   const ridingStream = useGame((s) => s.ridingStream);
   const ridingBack = useGame((s) => s.ride?.reverse ?? false);
   const mapView = useGame((s) => s.mapView);
@@ -229,25 +230,26 @@ export function Streams({ world }: { world: LoadedWorld }) {
         colors.set([color.r, color.g, color.b], index * 3);
       }
     };
-    if (selectedId) {
+    // With the ride list open only the streams on offer show, so they can be told apart.
+    if (selectedId && !rideMenu) {
       const level = mapView ? 0.8 : 0.55;
       const beams = beamStreams(world.streams, world.model, selectedId);
       raise(out.get(selectedId)?.filter((i) => beams.has(i)), level, "out");
       raise(into.get(selectedId)?.filter((i) => beams.has(i)), level, "in");
     }
     // At a building, the streams that can be ridden from it show up.
-    if (atBuildingId && !mapView) raise(out.get(atBuildingId), 0.3, "out");
-    // With the ride list open, the streams on offer stand out.
-    const from = rideMenu ? (atBuildingId ?? selectedId) : null;
-    if (from) {
-      for (const option of rideOptions(world.streams, (id) => importance(world.model.buildings.get(id)!), from)) {
-        raise([option.stream], 0.9, option.reverse ? "in" : "out");
+    if (atBuildingId && !mapView && !rideMenu) raise(out.get(atBuildingId), 0.3, "out");
+    // The one being pointed at flares; the others step back.
+    if (rideMenu) {
+      for (const option of rideOptionsOf(world, atBuildingId ?? selectedId)) {
+        const level = rideFocus === null ? 0.8 : option.stream === rideFocus ? 1.8 : 0.3;
+        raise([option.stream], level, option.reverse ? "in" : "out");
       }
     }
     if (ridingStream !== null) raise([ridingStream], 1.2, ridingBack ? "in" : "out");
     streams.glow.needsUpdate = true;
     streams.focusColor.needsUpdate = true;
-  }, [streams, world, selectedId, atBuildingId, rideMenu, ridingStream, ridingBack, mapView]);
+  }, [streams, world, selectedId, atBuildingId, rideMenu, rideFocus, ridingStream, ridingBack, mapView]);
 
   useEffect(() => {
     const result = ping ? pingFrom(world.streams, world.layout, ping.buildingId) : null;

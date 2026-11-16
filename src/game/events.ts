@@ -10,6 +10,8 @@ export interface GameEvents {
   "rode-stream": { sourceId: string; targetId: string; type: string };
   /** A building or room the player has now seen up close. */
   "visited-node": { nodeId: string; buildingId: string };
+  /** The player opened a building's code or diagram: its lights are fully on. */
+  "understood-building": { buildingId: string };
   /** The player went through the door of a building, or came back out. */
   "entered-interior": { buildingId: string };
   "left-interior": { buildingId: string };

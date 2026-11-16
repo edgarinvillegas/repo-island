@@ -2,25 +2,9 @@
 // syntax colours, and an outline of its functions and classes that jumps to
 // each one. Opened from the details panel, with V, or at a terminal indoors.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { escapeHtml, fetchSource, languageOf, splitHighlighted, type SourceText } from "../game/code";
+import { fetchSource, highlightLines, type SourceText } from "../game/code";
 import { useGame, type LoadedWorld } from "../game/store";
 import { neonColor } from "../world/palette";
-
-/** Highlights a file, loading the highlighter the first time it is needed. */
-async function highlightLines(text: string, filePath: string): Promise<string[]> {
-  const language = languageOf(filePath);
-  if (language) {
-    try {
-      const { default: hljs } = await import("highlight.js/lib/common");
-      if (hljs.getLanguage(language)) {
-        return splitHighlighted(hljs.highlight(text, { language, ignoreIllegals: true }).value);
-      }
-    } catch {
-      /* the highlighter failed to load: plain text still reads */
-    }
-  }
-  return escapeHtml(text).split("\n");
-}
 
 export function CodeViewer({ world }: { world: LoadedWorld }) {
   const request = useGame((s) => s.code);

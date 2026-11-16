@@ -1,7 +1,8 @@
 // Every building in one instanced draw call. A custom shader paints lit
-// windows, neon roof trims and the hover/selection glow. Buildings stay dark
-// until the player has visited them; inspecting one makes connected ones
-// flare, and on the map everything else steps back.
+// windows, neon roof trims and the hover/selection glow. A building is dark
+// until the player comes close (seen: an outline and a few windows) and fully
+// lit once its code or diagram was opened (understood). Inspecting one makes
+// connected ones flare, and on the map everything else steps back.
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -13,17 +14,20 @@ import { neonColor } from "./palette";
 import { FOG_PARS, HASH, OUTPUT, sharedUniforms } from "./shared";
 import { PING, pingFrom } from "./streamNet";
 
-/** Light-up time for a building that has never been visited: never. */
+/** Light-up time for a building not yet seen or understood: never. */
 const UNLIT = 1e9;
-/** Light-up time for one visited in an earlier session: long ago. */
+/** Light-up time for one seen or understood in an earlier session: long ago. */
 const LIT_BEFORE = -1e4;
 
 const vertexShader = /* glsl */ `
   attribute vec3 aColor;
   /** x: seed 0..1, y: building index, z: 1 for landmarks and 2 for their spires, w: height / tallest. */
   attribute vec4 aInfo;
-  /** Time the building's lights were switched on. */
+  /** Time the building was understood: its lights come fully on. */
   attribute float aLitAt;
+  /** Time the building was first seen: its outline and a few windows come on. */
+  attribute float aSeenAt;
+  varying float vSeen;
   /** rgb: colour of the sonar flare, a: time it starts. */
   attribute vec4 aPing;
   /** 1 for the inspected building and those connected to it. */
@@ -51,6 +55,7 @@ const vertexShader = /* glsl */ `
     vLinked = aLinked;
     vRole = aRole;
     vLitAge = uTime - aLitAt;
+    vSeen = clamp((uTime - aSeenAt) / 1.2, 0.0, 1.0);
     float flare = smoothstep(0.0, 0.25, uTime - aPing.a) * (1.0 - smoothstep(uPingEnd, uPingEnd + 1.5, uTime));
     vPing = vec4(aPing.rgb, flare);
     vSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
@@ -77,6 +82,7 @@ const fragmentShader = /* glsl */ `
   varying float vSelected;
   varying float vHovered;
   varying float vLitAge;
+  varying float vSeen;
   varying vec4 vPing;
   varying float vLinked;
   varying float vRole;
@@ -95,8 +101,9 @@ const fragmentShader = /* glsl */ `
     float power = clamp(sweep / 10.0, 0.0, 1.0);
     float near = distance(cameraPosition, vWorld);
     float front = exp(-abs(sweep) / 2.5) * step(0.0, vLitAge) * step(vLitAge, 8.0);
-    // Unvisited buildings keep a faint outline; landmarks a clearer one.
-    float dim = mix(0.07, 0.3, landmark);
+    // Never seen: barely there (landmarks a little clearer). Seen: a clear
+    // outline. Understood: full neon.
+    float dim = max(mix(0.05, 0.3, landmark), 0.45 * vSeen);
     float neon = mix(dim, 1.0, power);
     vec3 body = mix(vec3(0.012, 0.016, 0.03), vColor * 0.05, 0.3);
     vec3 color;
@@ -115,7 +122,9 @@ const fragmentShader = /* glsl */ `
       float rimWidth = 0.7 + landmark * 0.6;
       float rim = 1.0 - smoothstep(rimWidth, rimWidth + aa * 1.5 + 0.05, edge);
       float fill = 0.1 + 0.55 * vInfo.w + landmark * 0.25;
-      color = body * 2.0 + vColor * fill * 0.6 * mix(0.12, 1.0, power) + trim * rim * (1.6 + landmark) * neon;
+      // Only an understood roof is filled, so the map tells the states apart:
+      // dark, outlined, solid.
+      color = body * 2.0 + vColor * fill * 0.6 * mix(0.08, 1.0, power) + trim * rim * (1.6 + landmark) * neon;
       // Sonar flare: mostly the roof's edge, so standing on it does not blind.
       color += vPing.rgb * vPing.a * (0.25 + 1.5 * rim) * (0.7 + 0.3 * sin(uTime * 6.0));
     } else if (vNormal.y < -0.5) {
@@ -145,7 +154,8 @@ const fragmentShader = /* glsl */ `
       float litShare = mix(0.22, 0.6, hash21(vec2(seed * 31.0, face)));
       // Glass fronts are mostly lit; bunkers, plants and tanks barely have windows.
       litShare = isUi ? 0.85 : isPlant ? litShare * 0.3 : isData ? 0.0 : litShare;
-      float lit = step(1.0 - litShare, random);
+      // A seen building has only a few of its windows on, and dimmer.
+      float lit = step(1.0 - litShare * mix(0.22, 1.0, power), random);
       float pane = smoothstep(0.1, 0.2, f.x) * smoothstep(0.9, 0.8, f.x)
                  * smoothstep(0.22, 0.32, f.y) * smoothstep(0.86, 0.76, f.y);
       float detail = max(fwidth(grid.x), fwidth(grid.y));
@@ -156,7 +166,7 @@ const fragmentShader = /* glsl */ `
       float shade = alongZ ? 1.0 : 0.6;
       // Right in front of the camera a lit window would bloom into a white blob.
       float glare = mix(0.4, 1.0, smoothstep(6.0, 70.0, near));
-      color = body * (0.6 + shade) + glass * windows * brightness * glare * mix(0.03, 1.0, power);
+      color = body * (0.6 + shade) + glass * windows * brightness * glare * mix(mix(0.03, 0.45, vSeen), 1.0, power);
       // Neon band under each roof edge and a glow where the building meets the street.
       float band = smoothstep(vSize.y - 1.4, vSize.y - 1.0, vLocal.y);
       color += trim * band * (1.8 + landmark) * neon;
@@ -207,6 +217,7 @@ interface CityMesh {
   /** Building id to its instances. */
   instancesOf: Map<string, number[]>;
   litAt: THREE.InstancedBufferAttribute;
+  seenAt: THREE.InstancedBufferAttribute;
   ping: THREE.InstancedBufferAttribute;
   linked: THREE.InstancedBufferAttribute;
 }
@@ -257,7 +268,9 @@ function buildCity(world: LoadedWorld): CityMesh {
   geometry.setAttribute("aRole", new THREE.InstancedBufferAttribute(new Float32Array(roles), 1));
   const litAt = new THREE.InstancedBufferAttribute(new Float32Array(matrices.length).fill(UNLIT), 1);
   const ping = new THREE.InstancedBufferAttribute(new Float32Array(matrices.length * 4).fill(UNLIT), 4);
+  const seenAt = new THREE.InstancedBufferAttribute(new Float32Array(matrices.length).fill(UNLIT), 1);
   geometry.setAttribute("aLitAt", litAt);
+  geometry.setAttribute("aSeenAt", seenAt);
   geometry.setAttribute("aPing", ping);
   const linked = new THREE.InstancedBufferAttribute(new Float32Array(matrices.length), 1);
   geometry.setAttribute("aLinked", linked);
@@ -277,14 +290,15 @@ function buildCity(world: LoadedWorld): CityMesh {
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
   mesh.computeBoundingBox();
-  return { mesh, material, owner, indexOf, instancesOf, litAt, ping, linked };
+  return { mesh, material, owner, indexOf, instancesOf, litAt, seenAt, ping, linked };
 }
 
 export function City({ world }: { world: LoadedWorld }) {
   const city = useMemo(() => buildCity(world), [world]);
   const selectedId = useGame((s) => s.selectedId);
   const hoveredId = useGame((s) => s.hoveredId);
-  const visited = useGame((s) => s.visited);
+  const seen = useGame((s) => s.seen);
+  const understood = useGame((s) => s.understood);
   const ping = useGame((s) => s.ping);
 
   useEffect(
@@ -300,30 +314,33 @@ export function City({ world }: { world: LoadedWorld }) {
     city.material.uniforms.uHovered.value = hoveredId ? (city.indexOf.get(hoveredId) ?? -1) : -1;
   }, [city, selectedId, hoveredId]);
 
-  // Lights: on at once for buildings visited before, switched on now for new ones.
-  const shown = useRef<{ city: CityMesh; ids: Set<string> } | null>(null);
+  // Lights: on at once for buildings seen or understood before, switched on now for new ones.
+  const shown = useRef<{ city: CityMesh; seen: Set<string>; understood: Set<string> } | null>(null);
   useEffect(() => {
     const first = shown.current?.city !== city;
-    if (first) shown.current = { city, ids: new Set() };
-    const ids = shown.current!.ids;
+    if (first) shown.current = { city, seen: new Set(), understood: new Set() };
     const now = sharedUniforms.uTime.value;
-    const values = city.litAt.array as Float32Array;
-    const setAll = (id: string, value: number) => {
-      for (const instance of city.instancesOf.get(id) ?? []) values[instance] = value;
+    const sync = (attribute: THREE.InstancedBufferAttribute, wanted: ReadonlySet<string>, ids: Set<string>) => {
+      const values = attribute.array as Float32Array;
+      const setAll = (id: string, value: number) => {
+        for (const instance of city.instancesOf.get(id) ?? []) values[instance] = value;
+      };
+      for (const id of wanted) {
+        if (ids.has(id)) continue;
+        ids.add(id);
+        setAll(id, first ? LIT_BEFORE : now);
+      }
+      // Progress was reset: everything no longer in the set goes dark again.
+      for (const id of ids) {
+        if (wanted.has(id)) continue;
+        ids.delete(id);
+        setAll(id, UNLIT);
+      }
+      attribute.needsUpdate = true;
     };
-    for (const id of visited) {
-      if (ids.has(id)) continue;
-      ids.add(id);
-      setAll(id, first ? LIT_BEFORE : now);
-    }
-    // Progress was reset: everything not visited goes dark again.
-    for (const id of ids) {
-      if (visited.has(id)) continue;
-      ids.delete(id);
-      setAll(id, UNLIT);
-    }
-    city.litAt.needsUpdate = true;
-  }, [city, visited]);
+    sync(city.seenAt, seen, shown.current!.seen);
+    sync(city.litAt, understood, shown.current!.understood);
+  }, [city, seen, understood]);
 
   // Sonar: the pinged building flares white, connected ones in their link colour
   // as the ring reaches them.

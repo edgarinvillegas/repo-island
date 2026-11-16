@@ -120,3 +120,19 @@ export function fetchSource(world: string, filePath: string): Promise<SourceText
   }
   return pending;
 }
+
+/** Highlights a file, loading the highlighter the first time it is needed. */
+export async function highlightLines(text: string, filePath: string): Promise<string[]> {
+  const language = languageOf(filePath);
+  if (language) {
+    try {
+      const { default: hljs } = await import("highlight.js/lib/common");
+      if (hljs.getLanguage(language)) {
+        return splitHighlighted(hljs.highlight(text, { language, ignoreIllegals: true }).value);
+      }
+    } catch {
+      /* the highlighter failed to load: plain text still reads */
+    }
+  }
+  return escapeHtml(text).split("\n");
+}

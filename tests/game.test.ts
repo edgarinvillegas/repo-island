@@ -3,7 +3,7 @@ import { EventBus } from "../src/game/events";
 import {
   emptySave,
   loadSave,
-  markVisited,
+  mark,
   parseSave,
   saveKey,
   writeSave,
@@ -32,34 +32,76 @@ describe("EventBus", () => {
 describe("progress", () => {
   it("round-trips a save per world", () => {
     const store = memoryStore();
-    const save = markVisited(markVisited(emptySave("shop"), "a"), "b");
-    writeSave(store, { ...save, tourStep: 3 });
-    writeSave(store, markVisited(emptySave("wiki"), "z"));
+    const save = mark(mark(mark(emptySave("shop"), "seen", "a"), "seen", "b"), "understood", "b");
+    writeSave(store, { ...mark(save, "read", "a.f"), tourStep: 3 });
+    writeSave(store, mark(emptySave("wiki"), "seen", "z"));
     expect([...store.data.keys()]).toEqual([saveKey("shop"), saveKey("wiki")]);
     expect(loadSave(store, "shop")).toEqual({
-      version: 1,
+      version: 2,
       world: "shop",
-      visited: ["a", "b"],
+      seen: ["a", "b"],
+      understood: ["b"],
+      read: ["a.f"],
       tourStep: 3,
       mode: "explore",
     });
   });
 
-  it("does not duplicate a visited node", () => {
-    const save = markVisited(emptySave("shop"), "a");
-    expect(markVisited(save, "a")).toBe(save);
+  it("does not duplicate a marked node", () => {
+    const save = mark(emptySave("shop"), "seen", "a");
+    expect(mark(save, "seen", "a")).toBe(save);
+    expect(mark(save, "understood", "a")).not.toBe(save);
   });
 
-  it("drops visited ids that no longer exist in the graph", () => {
-    const text = JSON.stringify({ version: 1, world: "shop", visited: ["a", "gone", "a"], tourStep: 1 });
-    expect(parseSave(text, "shop", new Set(["a"])).visited).toEqual(["a"]);
+  it("drops ids that no longer exist in the graph, and keeps each list to its kind", () => {
+    const known = { nodes: new Set(["a", "b", "a.f"]), buildings: new Set(["a", "b"]) };
+    const text = JSON.stringify({
+      version: 2,
+      world: "shop",
+      seen: ["a", "gone", "a", "a.f"],
+      understood: ["b", "gone", "a.f"],
+      read: ["a.f", "a", "gone.f"],
+      tourStep: 1,
+    });
+    // An understood building counts as seen too.
+    expect(parseSave(text, "shop", known)).toEqual({
+      version: 2,
+      world: "shop",
+      seen: ["a", "b"],
+      understood: ["b"],
+      read: ["a.f"],
+      tourStep: 1,
+      mode: "explore",
+    });
+  });
+
+  it("migrates a version 1 save: visited buildings are seen, visited rooms are read", () => {
+    const old = JSON.stringify({ version: 1, world: "shop", visited: ["a", "a.f", "gone", "b"], tourStep: 4, mode: "missions" });
+    const known = { nodes: new Set(["a", "b", "a.f"]), buildings: new Set(["a", "b"]) };
+    expect(parseSave(old, "shop", known)).toEqual({
+      version: 2,
+      world: "shop",
+      seen: ["a", "b"],
+      understood: [],
+      read: ["a.f"],
+      tourStep: 4,
+      mode: "missions",
+    });
+    // Without the graph nothing can be told apart yet: everything is kept as seen.
+    expect(parseSave(old, "shop").seen).toEqual(["a", "a.f", "gone", "b"]);
+    expect(parseSave(old, "shop").understood).toEqual([]);
+    // Written back, it is a version 2 save.
+    const store = memoryStore();
+    writeSave(store, parseSave(old, "shop", known));
+    expect(JSON.parse(store.data.get(saveKey("shop"))!).version).toBe(2);
   });
 
   it("starts fresh on missing, corrupt or foreign data", () => {
     const fresh = emptySave("shop");
     expect(parseSave(null, "shop")).toEqual(fresh);
     expect(parseSave("{not json", "shop")).toEqual(fresh);
-    expect(parseSave(JSON.stringify({ version: 9, visited: [] }), "shop")).toEqual(fresh);
+    expect(parseSave(JSON.stringify({ version: 9, seen: [] }), "shop")).toEqual(fresh);
     expect(parseSave(JSON.stringify({ version: 1, visited: "x" }), "shop")).toEqual(fresh);
+    expect(parseSave(JSON.stringify({ version: 2, seen: [], understood: 3, read: [] }), "shop")).toEqual(fresh);
   });
 });

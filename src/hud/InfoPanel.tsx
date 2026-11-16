@@ -113,9 +113,11 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
   const goToBuilding = useGame((s) => s.goToBuilding);
   const enter = useGame((s) => s.enter);
   const openCode = useGame((s) => s.openCode);
-  const seen = useGame((s) => s.seen);
+  const read = useGame((s) => s.read);
   const insideId = useGame((s) => s.interior?.buildingId ?? null);
-  const visited = useGame((s) => (selectedId ? s.visited.has(selectedId) : false));
+  const state = useGame((s) =>
+    !selectedId ? "new" : s.understood.has(selectedId) ? "understood" : s.seen.has(selectedId) ? "seen" : "new",
+  );
   const { model, layout } = world;
   const building = selectedId ? model.buildings.get(selectedId) : undefined;
   const sections = useMemo(() => (selectedId ? connectionsOf(model, selectedId) : []), [model, selectedId]);
@@ -187,8 +189,14 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
           </div>
         )}
         <div>
-          <dt>Visited</dt>
-          <dd>{visited ? "Yes, lights on" : "Not yet"}</dd>
+          <dt>Lights</dt>
+          <dd>
+            {state === "understood"
+              ? "Understood: fully lit"
+              : state === "seen"
+                ? "Seen: read its code or go inside to light it"
+                : "Not seen yet"}
+          </dd>
         </div>
       </dl>
 
@@ -213,7 +221,7 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
           </h3>
           <ul className="rooms">
             {rooms.slice(0, MAX_ROOMS).map((room) => (
-              <li key={room.node.id} title={room.node.summary} className={seen.has(room.node.id) ? "read" : undefined}>
+              <li key={room.node.id} title={room.node.summary} className={read.has(room.node.id) ? "read" : undefined}>
                 <button type="button" title={`${room.node.summary}\nClick to read its code.`} onClick={() => openCode(building.id, room.node.id)}>
                   <small>{room.node.type}</small> {room.node.name}
                 </button>

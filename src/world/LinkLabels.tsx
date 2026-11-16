@@ -59,83 +59,107 @@ export function LinkLabels({ world }: { world: LoadedWorld }) {
   );
 }
 
+export interface LabelAnchor {
+  id: string;
+  point: THREE.Vector3;
+}
+
+const projected = new THREE.Vector3();
+const toPoint = new THREE.Vector3();
+const forward = new THREE.Vector3();
+
+/**
+ * Moves each label's element to where its anchor is on screen. An anchor out
+ * of view has its label pinned to the edge of the screen, with the angle
+ * towards it in `--angle`. Labels are kept apart. `placed` is told where
+ * each one ended up.
+ */
+export function placeLabels(
+  anchors: LabelAnchor[],
+  elements: ReadonlyMap<string, HTMLElement>,
+  camera: THREE.Camera,
+  size: { width: number; height: number },
+  hidden: boolean,
+  placed?: (id: string, x: number, y: number, onScreen: boolean) => void,
+): void {
+  // The details panel covers the right side; edge labels stop short of it.
+  const panel = document.querySelector(".info-panel")?.getBoundingClientRect();
+  const right = panel ? Math.min(size.width, panel.left) - 12 : size.width - 12;
+  const left = 12;
+  const top = 104;
+  const bottom = size.height - 70;
+  camera.getWorldDirection(forward);
+  /** Screen boxes of the labels placed so far this frame, to keep them apart. */
+  const boxes: { x: number; y: number; w: number; h: number }[] = [];
+  for (const anchor of anchors) {
+    const el = elements.get(anchor.id);
+    if (!el) continue;
+    if (hidden) {
+      el.style.visibility = "hidden";
+      continue;
+    }
+    el.style.visibility = "visible";
+    projected.copy(anchor.point).project(camera);
+    toPoint.copy(anchor.point).sub(camera.position);
+    const behind = toPoint.dot(forward) < 0;
+    let x = (projected.x * 0.5 + 0.5) * size.width;
+    let y = (-projected.y * 0.5 + 0.5) * size.height;
+    const onScreen = !behind && x >= left && x <= right && y >= top && y <= bottom;
+    if (!onScreen) {
+      // Point from the screen centre towards the building, then stop at the edge.
+      const cx = (left + right) / 2;
+      const cy = (top + bottom) / 2;
+      // Behind the camera the projection is mirrored.
+      const flip = behind ? -1 : 1;
+      let px = flip * projected.x * size.width * 0.5;
+      let py = flip * -projected.y * size.height * 0.5;
+      if (Math.hypot(px, py) < 1e-3) py = 1;
+      const halfW = Math.max(10, (right - left) / 2 - el.offsetWidth / 2);
+      const halfH = Math.max(10, (bottom - top) / 2 - 14);
+      const scale = Math.min(Math.abs(px) > 1e-6 ? halfW / Math.abs(px) : Infinity, Math.abs(py) > 1e-6 ? halfH / Math.abs(py) : Infinity);
+      px *= scale;
+      py *= scale;
+      x = cx + px;
+      y = cy + py;
+      el.style.setProperty("--angle", `${Math.atan2(py, px)}rad`);
+    }
+    el.classList.toggle("edge", !onScreen);
+    // Keep the whole label on screen, and step it down (or up near the
+    // bottom) past any label already placed there.
+    const w = el.offsetWidth + 6;
+    const h = el.offsetHeight + 4;
+    x = Math.min(right - w / 2, Math.max(left + w / 2, x));
+    const step = y > (top + bottom) / 2 ? -h : h;
+    for (let tries = 0; tries < 12; tries++) {
+      const hit = boxes.some((b) => Math.abs(b.x - x) < (b.w + w) / 2 && Math.abs(b.y - y) < (b.h + h) / 2);
+      if (!hit) break;
+      y += step;
+    }
+    y = Math.min(bottom, Math.max(top, y));
+    boxes.push({ x, y, w, h });
+    // Up close at street level a label right over the roof is enough; far off they fade a little.
+    const distance = toPoint.length();
+    el.style.opacity = onScreen ? (live.map > 0.5 ? "1" : distance > 900 ? "0.75" : "1") : "0.9";
+    el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    placed?.(anchor.id, x, y, onScreen);
+  }
+}
+
 /** Rendered inside the Canvas: projects each label's roof every frame. */
 export function LinkLabelTracker({ world }: { world: LoadedWorld }) {
   const linked = useLinked(world);
   const anchors = useMemo(
     () =>
-      linked.map((item) => {
+      linked.map((item): LabelAnchor => {
         const lot = world.layout.lots.get(item.id)!;
         return { id: item.id, point: new THREE.Vector3(lot.x + lot.w / 2, lot.h + 3, lot.z + lot.d / 2) };
       }),
     [world, linked],
   );
-  const projected = useMemo(() => new THREE.Vector3(), []);
-  const toPoint = useMemo(() => new THREE.Vector3(), []);
-  const forward = useMemo(() => new THREE.Vector3(), []);
-
   useFrame(({ camera, size }) => {
-    const inside = useGame.getState().interior !== null;
-    // The details panel covers the right side; edge labels stop short of it.
-    const panel = document.querySelector(".info-panel")?.getBoundingClientRect();
-    const right = panel ? Math.min(size.width, panel.left) - 12 : size.width - 12;
-    const left = 12;
-    const top = 104;
-    const bottom = size.height - 70;
-    camera.getWorldDirection(forward);
-    /** Screen boxes of the labels placed so far this frame, to keep them apart. */
-    const placed: { x: number; y: number; w: number; h: number }[] = [];
-    for (const anchor of anchors) {
-      const el = elements.get(anchor.id);
-      if (!el) continue;
-      if (inside) {
-        el.style.visibility = "hidden";
-        continue;
-      }
-      el.style.visibility = "visible";
-      projected.copy(anchor.point).project(camera);
-      toPoint.copy(anchor.point).sub(camera.position);
-      const behind = toPoint.dot(forward) < 0;
-      let x = (projected.x * 0.5 + 0.5) * size.width;
-      let y = (-projected.y * 0.5 + 0.5) * size.height;
-      const onScreen = !behind && x >= left && x <= right && y >= top && y <= bottom;
-      if (!onScreen) {
-        // Point from the screen centre towards the building, then stop at the edge.
-        const cx = (left + right) / 2;
-        const cy = (top + bottom) / 2;
-        // Behind the camera the projection is mirrored.
-        const flip = behind ? -1 : 1;
-        let px = flip * projected.x * size.width * 0.5;
-        let py = flip * -projected.y * size.height * 0.5;
-        if (Math.hypot(px, py) < 1e-3) py = 1;
-        const halfW = Math.max(10, (right - left) / 2 - el.offsetWidth / 2);
-        const halfH = Math.max(10, (bottom - top) / 2 - 14);
-        const scale = Math.min(Math.abs(px) > 1e-6 ? halfW / Math.abs(px) : Infinity, Math.abs(py) > 1e-6 ? halfH / Math.abs(py) : Infinity);
-        px *= scale;
-        py *= scale;
-        x = cx + px;
-        y = cy + py;
-        el.style.setProperty("--angle", `${Math.atan2(py, px)}rad`);
-      }
-      el.classList.toggle("edge", !onScreen);
-      // Keep the whole label on screen, and step it down (or up near the
-      // bottom) past any label already placed there.
-      const w = el.offsetWidth + 6;
-      const h = el.offsetHeight + 4;
-      x = Math.min(right - w / 2, Math.max(left + w / 2, x));
-      const step = y > (top + bottom) / 2 ? -h : h;
-      for (let tries = 0; tries < LABELLED; tries++) {
-        const hit = placed.some((b) => Math.abs(b.x - x) < (b.w + w) / 2 && Math.abs(b.y - y) < (b.h + h) / 2);
-        if (!hit) break;
-        y += step;
-      }
-      y = Math.min(bottom, Math.max(top, y));
-      placed.push({ x, y, w, h });
-      // Up close at street level a label right over the roof is enough; far off they fade a little.
-      const distance = toPoint.length();
-      el.style.opacity = onScreen ? (live.map > 0.5 ? "1" : distance > 900 ? "0.75" : "1") : "0.9";
-      el.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-    }
+    const game = useGame.getState();
+    // Indoors there is no city; with the ride list open its numbered tags take over.
+    placeLabels(anchors, elements, camera, size, game.interior !== null || game.rideMenu);
   });
   return null;
 }

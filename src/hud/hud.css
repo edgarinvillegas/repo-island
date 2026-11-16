@@ -942,6 +942,12 @@ kbd {
   transition: width 0.4s ease;
 }
 
+/* Seen: a faint bar under the bright one for understood. */
+.top-bar .title .progress i.seen {
+  opacity: 0.2;
+  box-shadow: none;
+}
+
 .top-bar .title .progress em {
   position: relative;
   display: block;
@@ -1099,7 +1105,7 @@ kbd {
 
 .tour-card .kicker,
 .inside-card .kicker,
-.terminal-card .kicker {
+.pad-card .kicker {
   margin: 0;
   font-size: 10px;
   letter-spacing: 0.22em;
@@ -1109,7 +1115,7 @@ kbd {
 
 .tour-card h2,
 .inside-card h2,
-.terminal-card h2 {
+.pad-card h2 {
   margin: 2px 0 6px;
   font-size: 17px;
   line-height: 1.25;
@@ -1302,16 +1308,17 @@ kbd {
   color: var(--muted);
 }
 
-.terminal-card {
+.pad-card {
   position: absolute;
-  left: 50%;
-  bottom: 56px;
-  width: min(560px, calc(100vw - 620px));
+  top: 72px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 330px));
   min-width: 300px;
-  max-height: 38vh;
-  overflow-y: auto;
+  max-height: calc(100vh - 140px);
   padding: 12px 18px 14px;
-  transform: translateX(-50%);
+  pointer-events: auto;
   background: var(--panel);
   border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent);
   border-top: 2px solid var(--neon);
@@ -1320,16 +1327,16 @@ kbd {
   backdrop-filter: blur(10px);
 }
 
-.terminal-card h2 {
+.pad-card h2 {
   font: 600 19px/1.25 ui-monospace, Menlo, monospace;
 }
 
-.terminal-card p:not(.kicker) {
+.pad-card p:not(.kicker) {
   margin: 0;
   font-size: 13px;
 }
 
-.terminal-card .tags {
+.pad-card .tags {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
@@ -1338,7 +1345,7 @@ kbd {
   list-style: none;
 }
 
-.terminal-card .tags li {
+.pad-card .tags li {
   padding: 0 7px;
   font-size: 11px;
   color: var(--muted);
@@ -1537,6 +1544,12 @@ kbd {
   opacity: 1;
 }
 
+/* Seen but not understood: a brighter outline, still hollow. */
+.tree-file.seen i {
+  opacity: 1;
+  box-shadow: 0 0 4px var(--neon);
+}
+
 .tree-file:not(.lit) span {
   color: var(--muted);
 }
@@ -1610,13 +1623,13 @@ kbd {
 
 /* List of streams to ride */
 
+/* At the side, so the middle of the screen stays clear for the beams and their tags. */
 .ride-menu {
   position: absolute;
-  left: 50%;
-  bottom: 176px;
-  width: min(430px, calc(100vw - 32px));
+  top: 112px;
+  right: 12px;
+  width: min(320px, calc(100vw - 32px));
   padding: 10px 12px;
-  transform: translateX(-50%);
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1648,18 +1661,39 @@ kbd {
 }
 
 .ride-menu li button:hover,
-.ride-menu li button:focus-visible {
-  background: rgba(120, 140, 255, 0.14);
+.ride-menu li button:focus-visible,
+.ride-menu li button.focus {
+  background: color-mix(in srgb, var(--dir) 20%, transparent);
+  box-shadow: inset 2px 0 0 var(--dir);
   outline: none;
 }
 
-.ride-menu li i {
+/* Beside the details panel when a building is inspected. */
+.hud:has(.info-panel) .ride-menu {
+  right: calc(min(360px, 100vw - 24px) + 24px);
+}
+
+/* The same numbered badge on a row of the list and on its tag in the city. */
+.ride-menu li kbd,
+.ride-tag kbd {
   flex: none;
-  width: 8px;
-  height: 8px;
+  min-width: 18px;
+  padding: 0 5px;
+  font: 700 12px/18px ui-monospace, Menlo, monospace;
+  text-align: center;
+  color: #05060d;
   background: var(--dir);
-  border-radius: 50%;
-  box-shadow: 0 0 6px var(--dir);
+  border: 0;
+  border-radius: 4px;
+  box-shadow: 0 0 8px -1px var(--dir);
+}
+
+.ride-tag.focus {
+  z-index: 1;
+  background: color-mix(in srgb, var(--dir) 30%, rgba(5, 6, 13, 0.95));
+  border-color: #fff;
+  box-shadow: 0 0 18px var(--dir);
+  scale: 1.15;
 }
 
 .ride-menu li span {
@@ -1676,9 +1710,6 @@ kbd {
   white-space: nowrap;
 }
 
-.ride-menu li kbd {
-  color: var(--text);
-}
 
 .ride-menu .muted {
   margin: 0;
@@ -1939,4 +1970,68 @@ kbd {
   border-radius: 6px;
   visibility: hidden;
   pointer-events: none;
+}
+
+/* The pad the player stands on indoors: summary, links and the real code */
+
+.pad-card h2 {
+  margin-bottom: 4px;
+}
+
+.pad-card .pad-links {
+  margin-top: 6px !important;
+  font: 12px/1.4 ui-monospace, Menlo, monospace;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.pad-card .pad-links b {
+  margin-right: 6px;
+  font: 600 11px ui-sans-serif, system-ui, sans-serif;
+  color: var(--dir);
+}
+
+.pad-card .code-body.excerpt {
+  flex: 1 1 auto;
+  min-height: 60px;
+  margin: 10px -18px 8px;
+  padding: 6px 0;
+  overflow: auto;
+  font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  tab-size: 4;
+  background: rgba(3, 4, 12, 0.6);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.pad-card .code-body.excerpt code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+
+.pad-card .code-body .line > i {
+  width: 38px;
+  margin-right: 12px;
+}
+
+.pad-card .code-message {
+  padding: 10px 0;
+}
+
+.pad-card kbd {
+  padding: 1px 6px;
+  font: 11px ui-monospace, Menlo, monospace;
+  color: #05060d;
+  background: var(--text);
+  border-radius: 4px;
+}
+
+.inside-card .muted {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.inside-card li[style] {
+  border-left-color: var(--neon);
 }

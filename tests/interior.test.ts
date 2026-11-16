@@ -4,8 +4,18 @@ import { buildTour, clampTourStep, tourAdvance, tourLength } from "../src/game/t
 import { parseGraph } from "../src/graph/load";
 import { buildModel } from "../src/graph/model";
 import { groundAt, interiorColliders, MOVE, raycast, spawnPlayer, stepPlayer } from "../src/player/physics";
-import { floorProgress, inDoorway, INTERIOR, planInterior, terminalNear } from "../src/world/interiorPlan";
-import { codebaseGraph, knowledgeGraph, largeGraph, noLayersGraph, tinyGraph } from "./fixtures";
+import {
+  inDoorway,
+  INTERIOR,
+  padAt,
+  padLinks,
+  padProgress,
+  planInterior,
+  portalAt,
+  surfaceAt,
+  type InteriorPlan,
+} from "../src/world/interiorPlan";
+import { codebaseGraph, diagramGraph, knowledgeGraph, largeGraph, noLayersGraph, tinyGraph } from "./fixtures";
 
 const modelOf = (raw: unknown) => buildModel(parseGraph(raw, "test").graph);
 
@@ -15,84 +25,188 @@ const CART_CLASS = "class:app/services/cart.py:Cart";
 const CART_TOTAL = "function:app/services/cart.py:Cart.total";
 const CHECKOUT = "function:app/api/routes.py:checkout";
 const README = "document:README.md";
+const FLOW = "file:src/flow.ts";
+const HELPERS = "file:src/helpers.ts";
+const fn = (name: string) => `function:src/flow.ts:${name}`;
+
+const planOf = (raw: unknown, id: string, x = 0, z = 0): InteriorPlan => {
+  const model = modelOf(raw);
+  return planInterior(model, model.buildings.get(id)!, x, z);
+};
+const pad = (plan: InteriorPlan, id: string) => plan.pads.find((p) => p.node.id === id)!;
+
+describe("model: inside a file", () => {
+  it("keeps calls between rooms of one file, and marks what the project can reach", () => {
+    const model = modelOf(diagramGraph);
+    const flow = model.buildings.get(FLOW)!;
+    expect(flow.inner.map((e) => `${e.source.split(":").pop()}>${e.target.split(":").pop()}`).sort()).toEqual(
+      ["Engine.run>step", "main>parse", "main>step", "parse>step", "step>main"].sort(),
+    );
+    // Exported by the file, tagged, or called from another file.
+    expect(flow.exportedIds.sort()).toEqual([fn("main"), fn("parse"), "class:src/flow.ts:Engine"].sort());
+    // Exports and calls inside the file are not links between buildings.
+    expect(model.links.filter((l) => l.source === FLOW).map((l) => l.target)).toEqual([HELPERS]);
+  });
+
+  it("remembers which room uses which node of another file", () => {
+    const model = modelOf(diagramGraph);
+    expect(model.outside.get(fn("step"))).toEqual([
+      { nodeId: "function:src/helpers.ts:clamp", buildingId: HELPERS, type: "calls", direction: "out" },
+    ]);
+    expect(model.outside.get("function:src/helpers.ts:clamp")).toEqual([
+      { nodeId: fn("step"), buildingId: FLOW, type: "calls", direction: "in" },
+    ]);
+    expect(model.outside.get(fn("parse"))?.[0]).toMatchObject({ buildingId: "file:src/cli.ts", direction: "in" });
+  });
+});
 
 describe("interior plan", () => {
-  it("puts functions in the lobby and gives each class its own floor", () => {
-    const model = modelOf(codebaseGraph);
-    const routes = planInterior(model.buildings.get(ROUTES)!);
-    expect(routes.floors.map((f) => f.title)).toEqual(["Lobby"]);
-    expect(routes.terminals.map((t) => [t.node.id, t.kind])).toEqual([
-      [ROUTES, "desk"],
+  it("gives every room a pad and a class a platform holding its members", () => {
+    const routes = planOf(codebaseGraph, ROUTES);
+    expect(routes.pads.map((p) => [p.node.id, p.kind])).toEqual([
+      [ROUTES, "file"],
       [CHECKOUT, "room"],
     ]);
-
-    const cart = planInterior(model.buildings.get(CART)!);
-    expect(cart.floors.map((f) => f.title)).toEqual(["Lobby", "Cart"]);
-    expect(cart.floors[1].y).toBe(INTERIOR.rise);
-    expect(cart.floors[1].terminals.map((t) => [t.node.id, t.kind])).toEqual([
-      [CART_CLASS, "head"],
-      [CART_TOTAL, "room"],
+    const cart = planOf(codebaseGraph, CART);
+    expect(cart.pads.map((p) => [p.node.id, p.kind, p.platformId])).toEqual([
+      [CART, "file", null],
+      [CART_CLASS, "class", null],
+      [CART_TOTAL, "room", CART_CLASS],
     ]);
+    const platform = pad(cart, CART_CLASS);
+    const member = pad(cart, CART_TOTAL);
+    expect(platform.y).toBe(INTERIOR.platformTop);
+    expect(member.y).toBeGreaterThan(platform.y);
+    // The member stands inside the platform, behind its front strip.
+    expect(Math.abs(member.x - platform.x) + member.w / 2).toBeLessThanOrEqual(platform.w / 2);
+    expect(member.z - member.d / 2).toBeGreaterThanOrEqual(platform.z - platform.d / 2 + INTERIOR.head - 1e-9);
+    expect(member.z + member.d / 2).toBeLessThanOrEqual(platform.z + platform.d / 2);
   });
 
-  it("gives a building without rooms a lobby with just the front desk", () => {
-    const model = modelOf(tinyGraph);
-    const plan = planInterior(model.buildings.get("only")!);
-    expect(plan.floors).toHaveLength(1);
-    expect(plan.terminals.map((t) => t.kind)).toEqual(["desk"]);
-    expect(floorProgress(plan.floors[0], new Set())).toEqual({ read: 0, total: 0 });
+  it("gives a building without rooms just its own pad", () => {
+    const plan = planOf(tinyGraph, "only");
+    expect(plan.pads.map((p) => p.kind)).toEqual(["file"]);
+    expect(plan.calls).toEqual([]);
+    expect(plan.portals).toEqual([]);
+    expect(padProgress(plan, new Set())).toEqual({ read: 0, total: 0 });
   });
 
-  it("has exactly one terminal per room, inside the hall and apart from the others", () => {
-    for (const raw of [codebaseGraph, noLayersGraph, knowledgeGraph, tinyGraph, largeGraph(120)]) {
+  it("orders rooms from the door to the back by call depth, ignoring loops", () => {
+    const plan = planOf(diagramGraph, FLOW);
+    // main calls parse and step; parse calls step; step calls main back (a loop).
+    expect(pad(plan, fn("main")).layer).toBe(0);
+    expect(pad(plan, fn("parse")).layer).toBe(1);
+    expect(pad(plan, fn("step")).layer).toBe(2);
+    expect(pad(plan, fn("main")).z).toBeLessThan(pad(plan, fn("parse")).z);
+    expect(pad(plan, fn("parse")).z).toBeLessThan(pad(plan, fn("step")).z);
+    // The class calls step from a method, so it is a caller too: first row.
+    expect(pad(plan, "class:src/flow.ts:Engine").layer).toBe(0);
+    expect(plan.layers).toBe(3);
+    expect(plan.calls).toHaveLength(5);
+    expect(padLinks(plan, fn("step"))).toEqual({
+      calls: [fn("main")],
+      callers: [fn("main"), fn("parse"), "function:src/flow.ts:Engine.run"],
+    });
+    // Within a row, what the project can reach stands first (lower x), then file order.
+    expect(pad(plan, fn("main")).x).toBeLessThan(pad(plan, fn("idle")).x);
+    expect(pad(plan, fn("main")).exported).toBe(true);
+    expect(pad(plan, fn("idle")).exported).toBe(false);
+  });
+
+  it("opens a portal in the back wall for each file used, and lists the users", () => {
+    const plan = planOf(diagramGraph, FLOW, 10, 20);
+    expect(plan.portals.map((p) => p.buildingId)).toEqual([HELPERS]);
+    expect(plan.morePortals).toBe(0);
+    expect(plan.users).toEqual(["file:src/cli.ts"]);
+    const portal = plan.portals[0];
+    expect(portal.z).toBeCloseTo(plan.rect.z + plan.rect.d);
+    expect(portalAt(plan, portal.x, 0, portal.z - 0.5)?.buildingId).toBe(HELPERS);
+    expect(portalAt(plan, portal.x, 0, portal.z - INTERIOR.portalDepth - 1)).toBeNull();
+    expect(portalAt(plan, portal.x, 4, portal.z - 0.5)).toBeNull();
+    // A hub: more files used than portals fit.
+    const model = modelOf(largeGraph(40));
+    const hub = planInterior(model, model.buildings.get("file:pkg0/sub0/file0.ts")!);
+    expect(hub.users.length).toBeGreaterThan(20);
+    const busy = {
+      ...diagramGraph,
+      nodes: [...diagramGraph.nodes, ...Array.from({ length: 14 }, (_, i) => ({ id: `file:lib/x${i}.ts`, type: "file", filePath: `lib/x${i}.ts` }))],
+      edges: [...diagramGraph.edges, ...Array.from({ length: 14 }, (_, i) => ({ source: FLOW, target: `file:lib/x${i}.ts`, type: "imports" }))],
+    };
+    const wide = planOf(busy, FLOW);
+    expect(wide.portals).toHaveLength(INTERIOR.maxPortals);
+    expect(wide.morePortals).toBe(5);
+    for (const p of wide.portals) {
+      expect(p.x - p.w / 2).toBeGreaterThanOrEqual(wide.rect.x);
+      expect(p.x + p.w / 2).toBeLessThanOrEqual(wide.rect.x + wide.rect.w);
+    }
+  });
+
+  it("places every room exactly once, inside the hall, with no two pads overlapping", () => {
+    for (const raw of [codebaseGraph, noLayersGraph, knowledgeGraph, tinyGraph, diagramGraph, largeGraph(120)]) {
       const model = modelOf(raw);
       for (const building of model.buildings.values()) {
-        const plan = planInterior(building, 40, -25);
-        const ids = plan.terminals.map((t) => t.node.id).sort();
+        const plan = planInterior(model, building, 40, -25);
+        const ids = plan.pads.map((p) => p.node.id).sort();
         expect(ids).toEqual([building.id, ...building.rooms.map((r) => r.node.id)].sort());
         const r = plan.rect;
-        for (const [i, t] of plan.terminals.entries()) {
-          expect(t.x).toBeGreaterThan(r.x + 1);
-          expect(t.x).toBeLessThan(r.x + r.w - 1);
-          expect(t.z).toBeGreaterThan(r.z + 2);
-          expect(t.z).toBeLessThan(r.z + r.d - 2);
-          expect(t.y).toBe(plan.floors[t.floor].y);
-          for (const other of plan.terminals.slice(i + 1)) {
-            expect(Math.hypot(other.x - t.x, other.z - t.z)).toBeGreaterThanOrEqual(INTERIOR.spacing - 1e-9);
+        for (const [i, p] of plan.pads.entries()) {
+          expect(p.x - p.w / 2).toBeGreaterThan(r.x + 1);
+          expect(p.x + p.w / 2).toBeLessThan(r.x + r.w - 1);
+          expect(p.z - p.d / 2).toBeGreaterThan(r.z + 2);
+          expect(p.z + p.d / 2).toBeLessThan(r.z + r.d - INTERIOR.portalDepth - 2);
+          for (const other of plan.pads.slice(i + 1)) {
+            // A member overlaps only the platform it stands on.
+            if (other.platformId === p.node.id || p.platformId === other.node.id) continue;
+            const apart =
+              Math.abs(other.x - p.x) >= (other.w + p.w) / 2 + 1 - 1e-9 ||
+              Math.abs(other.z - p.z) >= (other.d + p.d) / 2 + 1 - 1e-9;
+            expect(apart).toBe(true);
           }
         }
-        // The door is centred on the origin and the player starts clear of it.
+        for (const call of plan.calls) {
+          expect(ids).toContain(call.from);
+          expect(ids).toContain(call.to);
+        }
+        // The door is centred on the origin and the player starts clear of it and of every pad.
         expect(plan.door.x + plan.door.w / 2).toBeCloseTo(40);
         expect(inDoorway(plan, plan.spawn.x, 0, plan.spawn.z)).toBe(false);
         expect(inDoorway(plan, 40, 0, -25 + 0.5)).toBe(true);
+        expect(padAt(plan, plan.spawn.x, 0, plan.spawn.z)).toBeNull();
       }
     }
   });
 
   it("is deterministic and moves with its origin", () => {
-    const building = modelOf(codebaseGraph).buildings.get(CART)!;
-    expect(planInterior(building, 3, 4)).toEqual(planInterior(building, 3, 4));
-    const a = planInterior(building, 0, 0);
-    const b = planInterior(building, 100, -50);
-    expect(b.terminals.map((t) => [t.x - 100, t.z + 50])).toEqual(a.terminals.map((t) => [t.x, t.z]));
+    expect(planOf(diagramGraph, FLOW, 3, 4)).toEqual(planOf(diagramGraph, FLOW, 3, 4));
+    const a = planOf(diagramGraph, FLOW, 0, 0);
+    const b = planOf(diagramGraph, FLOW, 100, -50);
+    const round = (points: number[][]) => points.map((point) => point.map((v) => Math.round(v * 1e6) / 1e6 + 0));
+    expect(round(b.pads.map((p) => [p.x - 100, p.z + 50]))).toEqual(round(a.pads.map((p) => [p.x, p.z])));
+    expect(round(b.portals.map((p) => [p.x - 100, p.z + 50]))).toEqual(round(a.portals.map((p) => [p.x, p.z])));
   });
 
-  it("finds the terminal the player is standing at, on the same floor only", () => {
-    const plan = planInterior(modelOf(codebaseGraph).buildings.get(CART)!);
-    const head = plan.terminals.find((t) => t.node.id === CART_CLASS)!;
-    expect(terminalNear(plan, head.x, head.y, head.z - 1)?.node.id).toBe(CART_CLASS);
-    expect(terminalNear(plan, head.x, head.y - INTERIOR.rise, head.z - 1)).toBeNull();
-    expect(terminalNear(plan, plan.spawn.x, 0, plan.spawn.z)?.node.id ?? null).toBeNull();
-    expect(floorProgress(plan.floors[1], new Set([CART_CLASS]))).toEqual({ read: 1, total: 2 });
+  it("finds the pad the player stands on: a member before its platform", () => {
+    const plan = planOf(codebaseGraph, CART);
+    const platform = pad(plan, CART_CLASS);
+    const member = pad(plan, CART_TOTAL);
+    expect(padAt(plan, member.x, member.y, member.z)?.node.id).toBe(CART_TOTAL);
+    // The front strip of the platform is the class itself.
+    expect(padAt(plan, platform.x, platform.y, platform.z - platform.d / 2 + 0.5)?.node.id).toBe(CART_CLASS);
+    expect(padAt(plan, member.x, member.y + 3, member.z)).toBeNull();
+    const file = pad(plan, CART);
+    expect(padAt(plan, file.x, file.y, file.z)?.kind).toBe("file");
+    expect(surfaceAt(plan, member.x, member.z)).toBe(member.y);
+    expect(surfaceAt(plan, plan.spawn.x, plan.spawn.z)).toBe(0);
+    expect(padProgress(plan, new Set([CART_CLASS]))).toEqual({ read: 1, total: 2 });
   });
 });
 
 describe("walking indoors", () => {
-  const plan = planInterior(modelOf(codebaseGraph).buildings.get(CART)!);
+  const plan = planOf(codebaseGraph, CART);
   const colliders = interiorColliders(plan);
   const idle = { moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false };
 
-  it("starts the player on the lobby floor, inside the walls", () => {
+  it("starts the player on the hall floor, inside the walls", () => {
     const p = spawnPlayer(colliders, plan.spawn.x, plan.spawn.z);
     expect(p.y).toBe(0);
     for (let i = 0; i < 30; i++) stepPlayer(p, idle, 1 / 60, colliders);
@@ -100,27 +214,41 @@ describe("walking indoors", () => {
     expect(p.y).toBe(0);
   });
 
-  it("climbs the steps to the next floor on foot", () => {
-    // Beside the lobby desk, heading straight down the hall.
-    const p = spawnPlayer(colliders, plan.spawn.x + 1.2, plan.spawn.z);
-    const top = plan.floors[1];
-    for (let i = 0; i < 600 && p.z < top.rect.z + 1; i++) {
+  it("walks from the door over the file's pad, onto the platform and onto a member's pad", () => {
+    const member = pad(plan, CART_TOTAL);
+    const p = spawnPlayer(colliders, member.x, plan.spawn.z);
+    let onFile = false;
+    for (let i = 0; i < 900 && p.z < member.z; i++) {
       stepPlayer(p, { ...idle, moveZ: 1 }, 1 / 60, colliders);
+      if (padAt(plan, p.x, p.y, p.z)?.kind === "file") onFile = true;
     }
-    expect(p.z).toBeGreaterThan(top.rect.z);
-    expect(p.y).toBeCloseTo(top.y);
+    expect(p.z).toBeGreaterThanOrEqual(member.z);
+    expect(p.y).toBeCloseTo(member.y);
     expect(p.grounded).toBe(true);
+    expect(padAt(plan, p.x, p.y, p.z)?.node.id).toBe(CART_TOTAL);
+    // The member is not in line with the door in this file, so the file's pad was not crossed.
+    expect(onFile).toBe(Math.abs(member.x - pad(plan, CART).x) < INTERIOR.pad / 2);
   });
 
-  it("is stopped by the terrace away from the steps, and by the walls", () => {
-    const top = plan.floors[1];
+  it("is stopped by the walls", () => {
     const p = spawnPlayer(colliders, plan.rect.x + 2, plan.spawn.z);
-    for (let i = 0; i < 600; i++) stepPlayer(p, { ...idle, moveZ: 1 }, 1 / 60, colliders);
-    expect(p.y).toBe(0);
-    expect(p.z).toBeLessThan(top.rect.z);
     for (let i = 0; i < 600; i++) stepPlayer(p, { ...idle, moveX: -1, sprint: true }, 1 / 60, colliders);
     expect(p.x).toBeGreaterThan(plan.rect.x + MOVE.radius);
     expect(p.y).toBe(0);
+    for (let i = 0; i < 900; i++) stepPlayer(p, { ...idle, moveZ: 1, sprint: true }, 1 / 60, colliders);
+    expect(p.z).toBeLessThan(plan.rect.z + plan.rect.d);
+  });
+
+  it("reaches a portal on foot", () => {
+    const flow = planOf(diagramGraph, FLOW);
+    const solid = interiorColliders(flow);
+    const portal = flow.portals[0];
+    const p = spawnPlayer(solid, flow.rect.x + 1.5, flow.spawn.z);
+    for (let i = 0; i < 1500 && p.z < portal.z - 0.6; i++) stepPlayer(p, { ...idle, moveZ: 1 }, 1 / 60, solid);
+    for (let i = 0; i < 1500 && Math.abs(p.x - portal.x) > 0.3; i++) {
+      stepPlayer(p, { ...idle, moveX: Math.sign(portal.x - p.x) }, 1 / 60, solid);
+    }
+    expect(portalAt(flow, p.x, p.y, p.z)?.buildingId).toBe(HELPERS);
   });
 
   it("keeps a jetpack under the ceiling and the camera inside the walls", () => {

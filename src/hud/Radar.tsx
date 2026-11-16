@@ -45,9 +45,15 @@ function createAtlas(world: LoadedWorld): Atlas {
 
 /**
  * Paints the whole island; the radar then shows a moving window of it.
- * Repainted when a building is visited: lit buildings are bright, the rest dim.
+ * Repainted when a building changes state: never seen is a faint patch, seen
+ * an outline, understood a solid bright block.
  */
-function paintAtlas(atlas: Atlas, world: LoadedWorld, visited: ReadonlySet<string>): void {
+function paintAtlas(
+  atlas: Atlas,
+  world: LoadedWorld,
+  seen: ReadonlySet<string>,
+  understood: ReadonlySet<string>,
+): void {
   const { districts, lots } = world.layout;
   const { canvas, x, z, w, d } = atlas;
   const scale = canvas.width / w;
@@ -69,11 +75,25 @@ function paintAtlas(atlas: Atlas, world: LoadedWorld, visited: ReadonlySet<strin
       ctx.fillRect(block.rect.x, block.rect.z, block.rect.w, block.rect.d);
     }
   }
+  // About one screen pixel of the radar at its usual zoom.
+  const stroke = Math.max(1.2, 1.5 / scale);
   for (const lot of lots.values()) {
-    const lit = visited.has(lot.buildingId);
-    ctx.globalAlpha = lit ? 1 : lot.landmark ? 0.5 : 0.22;
-    ctx.fillStyle = lot.landmark ? "#ffffff" : color.get(lot.districtId)!;
-    ctx.fillRect(lot.x, lot.z, lot.w, lot.d);
+    const paint = lot.landmark ? "#ffffff" : color.get(lot.districtId)!;
+    ctx.fillStyle = paint;
+    if (understood.has(lot.buildingId)) {
+      ctx.globalAlpha = 1;
+      ctx.fillRect(lot.x, lot.z, lot.w, lot.d);
+    } else if (seen.has(lot.buildingId)) {
+      ctx.globalAlpha = 0.22;
+      ctx.fillRect(lot.x, lot.z, lot.w, lot.d);
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = paint;
+      ctx.lineWidth = stroke;
+      ctx.strokeRect(lot.x + stroke / 2, lot.z + stroke / 2, lot.w - stroke, lot.d - stroke);
+    } else {
+      ctx.globalAlpha = lot.landmark ? 0.3 : 0.12;
+      ctx.fillRect(lot.x, lot.z, lot.w, lot.d);
+    }
   }
 }
 
@@ -83,8 +103,9 @@ export function Radar({ world }: { world: LoadedWorld }) {
   const speedRef = useRef<HTMLElement>(null);
   const modeRef = useRef<HTMLElement>(null);
   const atlas = useMemo(() => createAtlas(world), [world]);
-  const visited = useGame((s) => s.visited);
-  useEffect(() => paintAtlas(atlas, world, visited), [atlas, world, visited]);
+  const seen = useGame((s) => s.seen);
+  const understood = useGame((s) => s.understood);
+  useEffect(() => paintAtlas(atlas, world, seen, understood), [atlas, world, seen, understood]);
   const names = useMemo(
     () =>
       world.layout.districts.map((d) => ({

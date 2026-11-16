@@ -6,7 +6,7 @@ import { tourLength } from "../game/tour";
 export function TourCard({ world }: { world: LoadedWorld }) {
   const mode = useGame((s) => s.tourMode);
   const at = useGame((s) => s.tourAt);
-  const seen = useGame((s) => s.seen);
+  const read = useGame((s) => s.read);
   const insideId = useGame((s) => s.interior?.buildingId ?? null);
   const { tourStart, tourMove, tourStop, tourRestart, tourToggle } = useGame.getState();
   const { tour, model } = world;
@@ -87,9 +87,9 @@ export function TourCard({ world }: { world: LoadedWorld }) {
       )}
       {rooms.length > 0 && (
         <p className="inside-hint">
-          {insideId === stop.buildingId ? "Find the gold screens:" : "Go inside (Enter) and find:"}{" "}
+          {insideId === stop.buildingId ? "Stand on the gold pads:" : "Go inside (Enter) and find:"}{" "}
           {rooms.map((room, index) => (
-            <span key={room.id} className={seen.has(room.id) ? "found" : undefined}>
+            <span key={room.id} className={read.has(room.id) ? "found" : undefined}>
               {index > 0 && ", "}
               {room.name}
             </span>

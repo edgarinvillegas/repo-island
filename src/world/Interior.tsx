@@ -1,11 +1,13 @@
-// Draws the inside of one building: the terraced hall, a screen over every
-// terminal and the signs. Mounted only while the player is indoors.
+// Draws the inside of one building: the hall, a pad for every function and
+// class with its name over it, the calls between them as paths on the floor,
+// the portals to the files this one uses and the list of who uses it.
+// Mounted only while the player is indoors.
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { useGame, type LoadedWorld } from "../game/store";
-import { INTERIOR, type InteriorPlan, type Terminal } from "./interiorPlan";
-import { neonColor } from "./palette";
+import { INTERIOR, padLinks, surfaceAt, type InteriorPlan, type Pad } from "./interiorPlan";
+import { LINK_COLORS, neonColor } from "./palette";
 import { FOG_PARS, OUTPUT, sharedUniforms } from "./shared";
 
 const hallVertex = /* glsl */ `
@@ -33,8 +35,8 @@ const hallFragment = /* glsl */ `
     vec2 d = abs(fract(q - 0.5) - 0.5) / max(fwidth(q), 1e-4);
     float line = 1.0 - min(min(d.x, d.y), 1.0);
     float up = step(0.5, vNormal.y);
-    vec3 color = vec3(0.012, 0.016, 0.03) + uColor * 0.025 * (1.0 + up);
-    color += uColor * line * mix(0.3, 0.75, up) * uGlow;
+    vec3 color = vec3(0.012, 0.016, 0.03) + uColor * 0.02 * (1.0 + up);
+    color += uColor * line * mix(0.25, 0.4, up) * uGlow;
     gl_FragColor = vec4(applyFog(color, vWorld), 1.0);
     ${OUTPUT}
   }
@@ -48,15 +50,89 @@ function hallMaterial(color: THREE.Color, glow: number): THREE.ShaderMaterial {
   });
 }
 
+const padVertex = /* glsl */ `
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+  varying vec2 vUv;
+  varying vec2 vSize;
+  void main() {
+    vNormal = normal;
+    vUv = uv;
+    vSize = vec2(length(modelMatrix[0].xyz), length(modelMatrix[2].xyz));
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorld = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const padFragment = /* glsl */ `
+  uniform vec3 uColor;
+  /** How bright the pad is: about 1 at rest. */
+  uniform float uLevel;
+  /** 1 for a pad the rest of the project can reach: a bright bar on its door side. */
+  uniform float uExported;
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+  varying vec2 vUv;
+  varying vec2 vSize;
+  ${FOG_PARS}
+
+  void main() {
+    vec3 color;
+    if (vNormal.y > 0.5) {
+      // Top: a dim fill inside a bright border, the same width whatever the pad's size.
+      vec2 edge = min(vUv, 1.0 - vUv) * vSize;
+      float border = 1.0 - smoothstep(0.12, 0.2, min(edge.x, edge.y));
+      // The box's top face has v = 1 towards -z, which is the door side.
+      float bar = uExported * step((1.0 - vUv.y) * vSize.y, 0.5) * step(0.2, edge.x);
+      color = uColor * (0.07 + 0.11 * uLevel) + uColor * border * 0.9 * uLevel + vec3(1.0) * bar * 0.55 * uLevel;
+    } else {
+      color = uColor * 0.35 * uLevel;
+    }
+    gl_FragColor = vec4(applyFog(color, vWorld), 1.0);
+    ${OUTPUT}
+  }
+`;
+
+const pathVertex = /* glsl */ `
+  attribute float aAlong;
+  varying float vAlong;
+  varying vec2 vUv;
+  void main() {
+    vAlong = aAlong;
+    vUv = uv;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+  }
+`;
+
+const pathFragment = /* glsl */ `
+  uniform float uTime;
+  uniform vec3 uColor;
+  uniform float uLevel;
+  varying float vAlong;
+  varying vec2 vUv;
+
+  void main() {
+    // Dashes run from the caller to the callee.
+    float dash = smoothstep(0.35, 0.5, fract(vAlong / 1.4 - uTime * 1.3));
+    float across = 1.0 - abs(vUv.y * 2.0 - 1.0);
+    float strength = (0.3 + 0.9 * dash) * smoothstep(0.0, 0.5, across) * uLevel;
+    gl_FragColor = vec4(uColor * strength, 1.0);
+    ${OUTPUT}
+  }
+`;
+
 const FONT = "ui-monospace, Menlo, Consolas, monospace";
 
+interface TextLine {
+  text: string;
+  size: number;
+  weight?: number;
+  alpha?: number;
+}
+
 /** Text painted on a canvas: white on near-black, tinted by the material. */
-function labelTexture(
-  width: number,
-  height: number,
-  lines: Array<{ text: string; size: number; weight?: number; alpha?: number }>,
-  frame = true,
-): THREE.CanvasTexture {
+function labelTexture(width: number, height: number, lines: TextLine[], frame = true): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -65,7 +141,7 @@ function labelTexture(
   ctx.fillRect(0, 0, width, height);
   if (frame) {
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = Math.max(3, height * 0.03);
+    ctx.lineWidth = Math.max(3, Math.min(width, height) * 0.03);
     ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, width - ctx.lineWidth, height - ctx.lineWidth);
   }
   ctx.textAlign = "center";
@@ -92,26 +168,135 @@ function labelTexture(
   return texture;
 }
 
-const lineLabel = (terminal: Terminal): string => {
-  const range = terminal.node.lineRange;
-  if (terminal.kind === "desk") return "front desk";
-  return range ? `${terminal.node.type} · lines ${range[0]}–${range[1]}` : terminal.node.type;
+/** The glow of a portal: bright at the floor, fading upwards, inside a frame. Tinted by the material. */
+function portalTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 96;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  const fade = ctx.createLinearGradient(0, 128, 0, 0);
+  fade.addColorStop(0, "rgba(255, 255, 255, 0.75)");
+  fade.addColorStop(0.6, "rgba(255, 255, 255, 0.22)");
+  fade.addColorStop(1, "rgba(255, 255, 255, 0.1)");
+  ctx.fillStyle = "#04050c";
+  ctx.fillRect(0, 0, 96, 128);
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, 96, 128);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 5;
+  ctx.strokeRect(2.5, 2.5, 91, 123);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+const kindLabel = (pad: Pad): string => {
+  const range = pad.node.lineRange;
+  if (pad.kind === "file") return "this file";
+  const reach = pad.exported ? " · exported" : "";
+  return range ? `${pad.node.type} · lines ${range[0]}–${range[1]}${reach}` : `${pad.node.type}${reach}`;
 };
 
 const READ = new THREE.Color("#8dffc4");
 const GOLD = new THREE.Color("#ffd24a");
+const WHITE = new THREE.Color("#ffffff");
+const CALLS = new THREE.Color(LINK_COLORS.out);
+const CALLERS = new THREE.Color(LINK_COLORS.in);
+
+interface PadLook {
+  pad: Pad;
+  slab: THREE.ShaderMaterial;
+  sign: THREE.MeshBasicMaterial;
+}
+
+interface PathLook {
+  from: string;
+  to: string;
+  material: THREE.ShaderMaterial;
+}
+
+interface PortalLook {
+  buildingId: string;
+  frame: THREE.MeshBasicMaterial;
+  sign: THREE.MeshBasicMaterial;
+}
 
 interface Built {
   group: THREE.Group;
-  screens: Map<string, THREE.MeshBasicMaterial>;
+  pads: PadLook[];
+  paths: PathLook[];
+  portals: PortalLook[];
   dispose: () => void;
+}
+
+/** Where the straight line from one pad's centre to another's leaves the first pad. */
+function edgePoint(pad: Pad, towardX: number, towardZ: number): { x: number; z: number } {
+  const dx = towardX - pad.x;
+  const dz = towardZ - pad.z;
+  const scale = Math.min(
+    Math.abs(dx) > 1e-6 ? pad.w / 2 / Math.abs(dx) : Infinity,
+    Math.abs(dz) > 1e-6 ? pad.d / 2 / Math.abs(dz) : Infinity,
+    1,
+  );
+  // Start a little inside the border, so the path visibly leaves the pad.
+  return { x: pad.x + dx * scale * 0.8, z: pad.z + dz * scale * 0.8 };
+}
+
+/** A ribbon lying on the floor from one pad to another, following platforms up and down, with an arrow head. */
+function pathGeometry(plan: InteriorPlan, from: Pad, to: Pad): THREE.BufferGeometry {
+  const a = edgePoint(from, to.x, to.z);
+  const b = edgePoint(to, from.x, from.z);
+  const length = Math.max(0.01, Math.hypot(b.x - a.x, b.z - a.z));
+  const ux = (b.x - a.x) / length;
+  const uz = (b.z - a.z) / length;
+  // Right of the direction of travel: two opposite calls lie side by side.
+  const rx = -uz;
+  const rz = ux;
+  const shift = 0.28;
+  const half = 0.13;
+  const head = Math.min(0.9, length * 0.4);
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const along: number[] = [];
+  const indices: number[] = [];
+  const steps = Math.max(2, Math.ceil(length / 0.35));
+  for (let i = 0; i <= steps; i++) {
+    const s = Math.min(length - head, (i / steps) * (length - head));
+    const x = a.x + ux * s + rx * shift;
+    const z = a.z + uz * s + rz * shift;
+    // Rising edges are taken a step early, so the ribbon never dips into a platform.
+    const y = Math.max(surfaceAt(plan, x, z), surfaceAt(plan, x + ux * 0.35, z + uz * 0.35)) + 0.05;
+    positions.push(x - rx * half, y, z - rz * half, x + rx * half, y, z + rz * half);
+    uvs.push(0, 0, 0, 1);
+    along.push(s, s);
+    if (i < steps) indices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  // Arrow head, pointing at the callee.
+  const base = positions.length / 3;
+  const s = length - head;
+  const tipX = b.x + rx * shift;
+  const tipZ = b.z + rz * shift;
+  const y = surfaceAt(plan, tipX, tipZ) + 0.06;
+  const bx = a.x + ux * s + rx * shift;
+  const bz = a.z + uz * s + rz * shift;
+  positions.push(bx - rx * 0.42, y, bz - rz * 0.42, bx + rx * 0.42, y, bz + rz * 0.42, tipX, y, tipZ);
+  uvs.push(0, 0.5, 0, 0.5, 0, 0.5);
+  along.push(s, s, length);
+  indices.push(base, base + 1, base + 2);
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute("aAlong", new THREE.Float32BufferAttribute(along, 1));
+  geometry.setIndex(indices);
+  return geometry;
 }
 
 function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
   const I = INTERIOR;
-  const district = world.layout.districts.find(
-    (d) => d.id === world.model.buildings.get(plan.buildingId)?.districtId,
-  );
+  const { model } = world;
+  const building = model.buildings.get(plan.buildingId)!;
+  const district = world.layout.districts.find((d) => d.id === building.districtId);
   const neon = new THREE.Color(neonColor(district?.colorIndex ?? 0));
   const group = new THREE.Group();
   const disposables: Array<{ dispose(): void }> = [];
@@ -123,20 +308,10 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
   // Unit box standing on the ground plane, as in the city.
   const box = keep(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
   const quad = keep(new THREE.PlaneGeometry(1, 1));
-  const floorMaterial = keep(hallMaterial(neon, 1));
+  const floorMaterial = keep(hallMaterial(neon, 0.55));
   const wallMaterial = keep(hallMaterial(neon, 0.45));
-  const stepMaterial = keep(hallMaterial(new THREE.Color("#ffffff").lerp(neon, 0.5), 1.4));
-  const pedestalMaterial = keep(new THREE.MeshBasicMaterial({ color: "#0b1024" }));
 
-  const addBox = (
-    material: THREE.Material,
-    minX: number,
-    maxX: number,
-    minZ: number,
-    maxZ: number,
-    base: number,
-    top: number,
-  ) => {
+  const addBox = (material: THREE.Material, minX: number, maxX: number, minZ: number, maxZ: number, base: number, top: number) => {
     const mesh = new THREE.Mesh(box, material);
     mesh.position.set((minX + maxX) / 2, base, (minZ + maxZ) / 2);
     mesh.scale.set(maxX - minX, top - base, maxZ - minZ);
@@ -164,108 +339,210 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
 
   const r = plan.rect;
   const cx = r.x + r.w / 2;
-  // The lobby floor is a slab sunk into the ground.
-  addBox(floorMaterial, r.x - I.wall, r.x + r.w + I.wall, r.z - I.wall, r.z + r.d + I.wall, -0.5, 0);
+  const back = r.z + r.d;
+  // The hall floor is a slab sunk into the ground.
+  addBox(floorMaterial, r.x - I.wall, r.x + r.w + I.wall, r.z - I.wall, back + I.wall, -0.5, 0);
   for (const b of plan.boxes) {
-    if (b.kind === "terminal") {
-      // A pedestal on the floor the terminal belongs to.
-      addBox(pedestalMaterial, b.minX, b.maxX, b.minZ, b.maxZ, b.top - I.terminalHeight, b.top);
-    } else {
-      const material = b.kind === "wall" ? wallMaterial : b.kind === "step" ? stepMaterial : floorMaterial;
-      addBox(material, b.minX, b.maxX, b.minZ, b.maxZ, 0, b.top);
-    }
+    if (b.kind === "wall") addBox(wallMaterial, b.minX, b.maxX, b.minZ, b.maxZ, 0, b.top);
   }
 
-  // A screen over every terminal, readable from both sides.
-  const screens = new Map<string, THREE.MeshBasicMaterial>();
-  for (const terminal of plan.terminals) {
+  // Pads and platforms, each with its own material so it can change colour.
+  const pads: PadLook[] = plan.pads.map((pad) => {
+    const slab = keep(
+      new THREE.ShaderMaterial({
+        vertexShader: padVertex,
+        fragmentShader: padFragment,
+        uniforms: {
+          ...sharedUniforms,
+          uColor: { value: neon.clone() },
+          uLevel: { value: 1 },
+          uExported: { value: pad.exported ? 1 : 0 },
+        },
+      }),
+    );
+    const base = pad.platformId ? I.platformTop : 0;
+    addBox(slab, pad.x - pad.w / 2, pad.x + pad.w / 2, pad.z - pad.d / 2, pad.z + pad.d / 2, base, pad.y);
+
+    // The name floats over the pad's far edge, above head height, readable from both sides.
+    const big = pad.kind === "class";
     const texture = keep(
-      labelTexture(384, 192, [
-        { text: lineLabel(terminal), size: 22, weight: 500, alpha: 0.75 },
-        { text: terminal.node.name, size: 44, weight: 700 },
+      labelTexture(big ? 640 : 384, big ? 240 : 192, [
+        { text: kindLabel(pad), size: big ? 26 : 22, weight: 500, alpha: 0.75 },
+        { text: pad.node.name, size: big ? 56 : 44, weight: 700 },
       ]),
     );
-    // Above head height, so the player's own body never hides the name.
-    const y = terminal.y + I.terminalHeight + 1.2;
-    const material = addSign(texture, neon.clone(), terminal.x, y, terminal.z - 0.03, 1.7, 0.85, -1);
-    const back = new THREE.Mesh(quad, material);
-    back.position.set(terminal.x, y, terminal.z + 0.03);
-    back.scale.set(1.7, 0.85, 1);
-    group.add(back);
-    screens.set(terminal.node.id, material);
-  }
+    const w = big ? 3.2 : 1.9;
+    const h = big ? 1.2 : 0.95;
+    // A class is named over the front strip of its platform; everything else over its far edge.
+    const z = pad.kind === "class" ? pad.z - pad.d / 2 + 0.5 : pad.z + pad.d / 2 - 0.25;
+    const y = pad.y + (pad.kind === "class" ? 3.5 : 2.5);
+    const sign = addSign(texture, neon.clone(), pad.x, y, z - 0.02, w, h, -1);
+    const reverse = new THREE.Mesh(quad, sign);
+    reverse.position.set(pad.x, y, z + 0.02);
+    reverse.scale.set(w, h, 1);
+    group.add(reverse);
+    return { pad, slab, sign };
+  });
 
-  // Each terrace has its name on the riser, on both sides of the steps.
-  for (const floor of plan.floors.slice(1)) {
-    const texture = keep(
-      labelTexture(
-        768,
-        192,
-        [
-          { text: `floor ${floor.index} · ${floor.node?.type ?? "group"}`, size: 26, weight: 500, alpha: 0.7 },
-          { text: floor.title, size: 64, weight: 700 },
-        ],
-        false,
-      ),
+  // Calls between rooms of the file: paths on the floor.
+  const padOf = new Map(plan.pads.map((pad) => [pad.node.id, pad]));
+  const paths: PathLook[] = plan.calls.map((call) => {
+    const material = keep(
+      new THREE.ShaderMaterial({
+        vertexShader: pathVertex,
+        fragmentShader: pathFragment,
+        uniforms: { uTime: sharedUniforms.uTime, uColor: { value: CALLS.clone() }, uLevel: { value: 1 } },
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
     );
-    const w = Math.min(6.4, r.w / 2 - I.stairWidth / 2 - 0.8);
-    const offset = I.stairWidth / 2 + 0.4 + w / 2;
-    for (const side of [-1, 1]) {
-      addSign(texture, neon.clone().multiplyScalar(1.3), cx + side * offset, floor.y - I.rise / 2, floor.rect.z - 0.03, w, w / 4, -1);
-    }
+    const mesh = new THREE.Mesh(keep(pathGeometry(plan, padOf.get(call.from)!, padOf.get(call.to)!)), material);
+    mesh.renderOrder = 3;
+    group.add(mesh);
+    return { from: call.from, to: call.to, material };
+  });
+
+  // Portals in the back wall: one per file this one uses.
+  const out = new THREE.Color(LINK_COLORS.out);
+  const glow = keep(portalTexture());
+  const portals: PortalLook[] = plan.portals.map((portal) => {
+    const target = model.buildings.get(portal.buildingId)!;
+    const frame = addSign(glow, out.clone(), portal.x, 2, portal.z - 0.04, portal.w, 4, -1);
+    const texture = keep(
+      labelTexture(512, 192, [
+        { text: "uses · walk in to ride there", size: 22, weight: 500, alpha: 0.75 },
+        { text: target.label, size: 46, weight: 700 },
+      ]),
+    );
+    const sign = addSign(texture, out.clone(), portal.x, 4.75, portal.z - 0.05, portal.w + 0.9, 1.4, -1);
+    return { buildingId: portal.buildingId, frame, sign };
+  });
+  if (plan.portals.length === 0 || plan.morePortals > 0) {
+    const text =
+      plan.portals.length === 0
+        ? "This file uses no other file"
+        : `and ${plan.morePortals} more file${plan.morePortals === 1 ? "" : "s"}: see the details panel outside`;
+    const texture = keep(labelTexture(1024, 96, [{ text, size: 36, weight: 500, alpha: 0.85 }], false));
+    const w = Math.min(8.5, r.w - 2);
+    addSign(texture, out.clone().multiplyScalar(0.9), cx, plan.portals.length === 0 ? 2.4 : 6, back - 0.04, w, w / 10.67, -1);
   }
 
-  // The building's name is on the far wall; the way out glows behind the player.
-  const building = world.model.buildings.get(plan.buildingId)!;
+  // The building's name is high on the far wall, in view from the door.
   const rooms = building.rooms.length;
   const banner = keep(
     labelTexture(1024, 256, [
       { text: building.node.name, size: 96, weight: 700 },
       {
-        text: `${rooms} room${rooms === 1 ? "" : "s"} · ${plan.floors.length} floor${plan.floors.length === 1 ? "" : "s"}`,
-        size: 34,
+        text: `${rooms} room${rooms === 1 ? "" : "s"} · ${plan.calls.length} call${plan.calls.length === 1 ? "" : "s"} inside · door to back: callers first`,
+        size: 30,
         weight: 500,
         alpha: 0.75,
       },
     ]),
   );
-  // High on the back wall, where it is in view from the door and from every floor.
-  const bannerWidth = Math.min(14, r.w - 2);
-  addSign(banner, neon.clone().multiplyScalar(1.5), cx, plan.height - 0.6 - bannerWidth / 8, r.z + r.d - 0.03, bannerWidth, bannerWidth / 4, -1);
-  const exit = keep(labelTexture(256, 256, [{ text: "EXIT", size: 70, weight: 700 }, { text: "to the street", size: 24, weight: 500, alpha: 0.8 }]));
-  addSign(exit, new THREE.Color("#ffffff").multiplyScalar(1.4), cx, 1.5, r.z + 0.03, plan.door.w, 3, 1);
+  const bannerWidth = Math.min(10, r.w - 2);
+  addSign(banner, neon.clone().multiplyScalar(1.5), cx, plan.height - 0.5 - bannerWidth / 8, back - 0.03, bannerWidth, bannerWidth / 4, -1);
 
-  return { group, screens, dispose: () => disposables.forEach((item) => item.dispose()) };
+  // The door wall: the way out, and who uses this file on either side of it.
+  const exit = keep(labelTexture(256, 256, [{ text: "EXIT", size: 70, weight: 700 }, { text: "to the street", size: 24, weight: 500, alpha: 0.8 }]));
+  addSign(exit, WHITE.clone().multiplyScalar(1.4), cx, 1.5, r.z + 0.03, plan.door.w, 3, 1);
+  const perBoard = 7;
+  const boardWidth = Math.min(6.5, r.w / 2 - plan.door.w / 2 - 1.2);
+  const named = plan.users.slice(0, 2 * perBoard);
+  const hidden = plan.users.length - named.length;
+  const board = (ids: string[], side: -1 | 1, note: string | null) => {
+    const lines: TextLine[] = [{ text: side < 0 || named.length <= perBoard ? `used by ${plan.users.length}` : "used by, continued", size: 26, weight: 500, alpha: 0.7 }];
+    for (const id of ids) lines.push({ text: model.buildings.get(id)!.label, size: 34, weight: 600 });
+    if (note) lines.push({ text: note, size: 24, weight: 500, alpha: 0.7 });
+    const texture = keep(labelTexture(512, 448, lines));
+    addSign(texture, new THREE.Color(LINK_COLORS.in), cx + side * (plan.door.w / 2 + 0.6 + boardWidth / 2), 2.6, r.z + 0.03, boardWidth, (boardWidth * 448) / 512, 1);
+  };
+  if (plan.users.length === 0) {
+    const texture = keep(labelTexture(512, 448, [{ text: "used by", size: 26, weight: 500, alpha: 0.7 }, { text: "no other file", size: 34 }]));
+    addSign(texture, new THREE.Color(LINK_COLORS.in), cx - (plan.door.w / 2 + 0.6 + boardWidth / 2), 2.6, r.z + 0.03, boardWidth, (boardWidth * 448) / 512, 1);
+  } else {
+    // Seen from inside, the door wall's left is at +x.
+    board(named.slice(0, perBoard), 1, named.length <= perBoard && hidden > 0 ? `and ${hidden} more` : null);
+    if (named.length > perBoard) board(named.slice(perBoard), -1, hidden > 0 ? `and ${hidden} more` : null);
+  }
+
+  return { group, pads, paths, portals, dispose: () => disposables.forEach((item) => item.dispose()) };
 }
 
 export function Interior({ world, plan }: { world: LoadedWorld; plan: InteriorPlan }) {
   const hall = useMemo(() => buildHall(world, plan), [world, plan]);
   useEffect(() => hall.dispose, [hall]);
 
-  const seen = useGame((s) => s.seen);
-  const terminalId = useGame((s) => s.terminalId);
+  const read = useGame((s) => s.read);
+  const padId = useGame((s) => s.padId);
   const tourMode = useGame((s) => s.tourMode);
   const tourAt = useGame((s) => s.tourAt);
-  /** Rooms the current tour step points at: their screens turn gold. */
+  /** Rooms the current tour step points at: their pads turn gold. */
   const wanted = useMemo(() => {
     const step = tourMode === "on" ? world.tour.steps[tourAt.step] : undefined;
     return new Set(step?.stops.flatMap((stop) => stop.roomIds) ?? []);
   }, [world, tourMode, tourAt]);
 
+  /** What the pad under the player links to: rooms of this file, and other files. */
+  const focus = useMemo(() => {
+    const room = padId && padId !== plan.buildingId ? padId : null;
+    const links = room ? padLinks(plan, room) : { calls: [], callers: [] };
+    const outside = room ? (world.model.outside.get(room) ?? []) : [];
+    return {
+      room,
+      calls: new Set(links.calls),
+      callers: new Set(links.callers),
+      files: new Set(outside.filter((edge) => edge.direction === "out").map((edge) => edge.buildingId)),
+    };
+  }, [world, plan, padId]);
+
   const base = useMemo(() => {
-    const district = world.layout.districts.find(
-      (d) => d.id === world.model.buildings.get(plan.buildingId)?.districtId,
-    );
+    const district = world.layout.districts.find((d) => d.id === world.model.buildings.get(plan.buildingId)?.districtId);
     return new THREE.Color(neonColor(district?.colorIndex ?? 0));
   }, [world, plan]);
 
   useFrame(() => {
-    const pulse = 1.1 + 0.5 * Math.sin(sharedUniforms.uTime.value * 5);
-    for (const [id, material] of hall.screens) {
-      if (wanted.has(id) && !seen.has(id)) material.color.copy(GOLD).multiplyScalar(pulse);
-      else if (id === terminalId) material.color.set("#ffffff").multiplyScalar(1.7);
-      else if (seen.has(id)) material.color.copy(READ).multiplyScalar(0.55);
-      else material.color.copy(base).multiplyScalar(id === plan.buildingId ? 1.5 : 1.15);
+    const time = sharedUniforms.uTime.value;
+    const pulse = 1.1 + 0.5 * Math.sin(time * 5);
+    for (const { pad, slab, sign } of hall.pads) {
+      const id = pad.node.id;
+      const color = slab.uniforms.uColor.value as THREE.Color;
+      let level = pad.kind === "class" ? 0.55 : 1;
+      if (wanted.has(id) && !read.has(id)) {
+        color.copy(GOLD);
+        level = pulse;
+      } else if (id === padId) {
+        color.copy(WHITE);
+        level = pad.kind === "class" ? 0.9 : 1.5;
+      } else if (focus.calls.has(id)) {
+        color.copy(CALLS);
+        level = 1.2 + 0.3 * Math.sin(time * 4);
+      } else if (focus.callers.has(id)) {
+        color.copy(CALLERS);
+        level = 1.2;
+      } else if (read.has(id)) {
+        color.copy(READ);
+        level *= focus.room ? 0.45 : 0.7;
+      } else {
+        color.copy(base);
+        level *= focus.room ? 0.5 : 1;
+      }
+      slab.uniforms.uLevel.value = level;
+      sign.color.copy(color).multiplyScalar(Math.min(1.7, 0.5 + level * 0.75));
+    }
+    for (const path of hall.paths) {
+      const color = path.material.uniforms.uColor.value as THREE.Color;
+      const leaving = path.from === focus.room;
+      const arriving = path.to === focus.room;
+      color.copy(arriving ? CALLERS : CALLS);
+      path.material.uniforms.uLevel.value = leaving || arriving ? 1.5 : focus.room ? 0.2 : 0.7;
+    }
+    for (const portal of hall.portals) {
+      const lit = focus.files.has(portal.buildingId);
+      portal.frame.color.set(LINK_COLORS.out).multiplyScalar(lit ? 1.7 + 0.5 * Math.sin(time * 5) : 0.85 + 0.12 * Math.sin(time * 2));
+      portal.sign.color.set(LINK_COLORS.out).multiplyScalar(lit ? 1.7 : 1.05);
     }
   });
 

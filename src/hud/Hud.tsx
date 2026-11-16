@@ -2,18 +2,17 @@
 // crosshair, hover tooltip, the tour card, the indoor cards and the controls
 // reminder.
 import { useEffect, useRef, useState } from "react";
-import { importance } from "../graph/connections";
 import { ROLE_INFO, ROLES, type Role } from "../graph/role";
 import { useGame, type LoadedWorld } from "../game/store";
 import { CAMERA } from "../player/camera";
 import { DistrictLabels } from "../world/Labels";
 import { LinkLabels } from "../world/LinkLabels";
 import { LINK_COLORS, neonColor } from "../world/palette";
-import { rideOptions } from "../world/streamNet";
+import { RideTags, useRideOptions } from "../world/RideTags";
 import { CodeViewer } from "./CodeViewer";
 import { DistrictFlowCard } from "./DistrictFlowCard";
 import { FileTree } from "./FileTree";
-import { EnterPrompt, InsideCard, TerminalCard } from "./Indoors";
+import { EnterPrompt, InsideCard, PadCard } from "./Indoors";
 import { InfoPanel } from "./InfoPanel";
 import { Radar } from "./Radar";
 import { Search } from "./Search";
@@ -131,16 +130,23 @@ function RidePrompt({ world }: { world: LoadedWorld }) {
   );
 }
 
-/** The numbered list of streams to ride from the building the player is at, or the inspected one. */
+/**
+ * The numbered list of streams to ride from the building the player is at, or
+ * the inspected one. Each row has a tag with the same number over the building
+ * it leads to; pointing at a row swings the view towards it.
+ */
 function RideMenu({ world }: { world: LoadedWorld }) {
   const open = useGame((s) => s.rideMenu);
   const fromId = useGame((s) => s.atBuildingId ?? s.selectedId);
+  const focus = useGame((s) => s.rideFocus?.stream ?? null);
+  const locked = useGame((s) => s.locked);
+  const focusRide = useGame((s) => s.focusRide);
   const rideStreamFrom = useGame((s) => s.rideStreamFrom);
+  const options = useRideOptions(world);
   const from = fromId ? world.model.buildings.get(fromId) : undefined;
   if (!open || !from) return null;
-  const options = rideOptions(world.streams, (id) => importance(world.model.buildings.get(id)!), from.id);
   return (
-    <aside className="ride-menu" aria-label="Streams to ride">
+    <aside className="ride-menu" aria-label="Streams to ride" onPointerLeave={() => focusRide(null)}>
       <p className="kicker">Ride a stream from</p>
       <h2>{from.label}</h2>
       {options.length === 0 ? (
@@ -153,11 +159,12 @@ function RideMenu({ world }: { world: LoadedWorld }) {
               <li key={option.stream}>
                 <button
                   type="button"
+                  className={option.stream === focus ? "focus" : undefined}
                   style={{ "--dir": option.reverse ? LINK_COLORS.in : LINK_COLORS.out } as React.CSSProperties}
+                  onPointerEnter={() => focusRide(option.stream, true)}
                   onClick={() => rideStreamFrom(option.stream, option.reverse)}
                 >
                   <kbd>{index + 1}</kbd>
-                  <i aria-hidden="true" />
                   <span>{option.reverse ? "used by" : "uses"}</span>
                   <strong>{other.label}</strong>
                 </button>
@@ -167,7 +174,9 @@ function RideMenu({ world }: { world: LoadedWorld }) {
         </ol>
       )}
       <p className="muted">
-        <kbd>1</kbd>–<kbd>{Math.max(1, options.length)}</kbd> ride · <kbd>T</kbd> close · the details panel lists every link
+        Each beam ends at a tag with its number. <kbd>1</kbd>–<kbd>{Math.max(1, options.length)}</kbd> ride ·{" "}
+        {locked ? "aim the dot at a tag and click" : "point at a row to look that way, click a row or a tag"} ·{" "}
+        <kbd>T</kbd> close
       </p>
     </aside>
   );
@@ -226,7 +235,8 @@ export function Hud({ world }: { world: LoadedWorld }) {
   const closeWorld = useGame((s) => s.closeWorld);
   const mapView = useGame((s) => s.mapView);
   const locked = useGame((s) => s.locked);
-  const lit = useGame((s) => s.visited.size);
+  const seen = useGame((s) => s.seen.size);
+  const understood = useGame((s) => s.understood.size);
   const resetProgress = useGame((s) => s.resetProgress);
   const inside = useGame((s) => s.interior !== null);
   const tourMode = useGame((s) => s.tourMode);
@@ -263,6 +273,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
         <DistrictLabels world={world} />
       </div>
       <LinkLabels world={world} />
+      {!inside && <RideTags world={world} />}
       {!mapView && !inside && <Crosshair locked={locked} />}
       <header className="top-bar">
         <div className="title">
@@ -271,10 +282,14 @@ export function Hud({ world }: { world: LoadedWorld }) {
             {model.districts.length} districts · {model.buildings.size} buildings · {model.links.length}{" "}
             connections
           </span>
-          <span className="progress" title="Buildings you have been to. Their lights stay on.">
-            <i style={{ width: `${(100 * lit) / Math.max(1, model.buildings.size)}%` }} />
+          <span
+            className="progress"
+            title="Seen: you came close, so it shows an outline and a few windows. Understood: you opened its code or went inside, so it is fully lit."
+          >
+            <i className="seen" style={{ width: `${(100 * seen) / Math.max(1, model.buildings.size)}%` }} />
+            <i style={{ width: `${(100 * understood) / Math.max(1, model.buildings.size)}%` }} />
             <em>
-              {lit} of {model.buildings.size} lit
+              {understood} understood · {seen} seen of {model.buildings.size}
             </em>
           </span>
         </div>
@@ -316,7 +331,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
           >
             {mapView ? "Street" : "Satellite"}
           </button>
-          <button type="button" disabled={lit === 0} title="Forget every visit: the city goes dark again" onClick={resetProgress}>
+          <button type="button" disabled={seen === 0} title="Forget everything seen and understood: the city goes dark again" onClick={resetProgress}>
             Lights out
           </button>
           <button type="button" onClick={closeWorld}>
@@ -339,8 +354,8 @@ export function Hud({ world }: { world: LoadedWorld }) {
       <FileTree world={world} />
       <Legend world={world} />
       {!mapView && !inside && <EnterPrompt world={world} />}
-      <TerminalCard world={world} />
-      <InfoPanel world={world} />
+      <PadCard world={world} />
+      {!inside && <InfoPanel world={world} />}
       {inside ? <InsideCard world={world} /> : <Radar world={world} />}
       <Tooltip world={world} />
       <CodeViewer world={world} />
@@ -348,9 +363,9 @@ export function Hud({ world }: { world: LoadedWorld }) {
       <footer className="help">
         {inside ? (
           <>
-            <b>WASD</b> move · <b>Space</b> jump, hold for jetpack · walk up to a screen to read it ·
-            <b>V</b> its code · steps lead up to the next floor · <b>Enter</b> or the door behind you: leave ·{" "}
-            <b>N</b> next tour stop
+            <b>WASD</b> move · <b>Space</b> jump, hold for jetpack · stand on a pad to read its code ·{" "}
+            <b>V</b> the whole file · orange paths: calls · portals at the back: ride to a file this one uses ·{" "}
+            <b>Enter</b> or the door behind you: leave · <b>N</b> next tour stop
           </>
         ) : mapView ? (
           <>
@@ -361,7 +376,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
           <>
             <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump, again to double jump, hold for
             jetpack · release to glide · <b>C</b> drop fast in the air · <b>{locked ? "Click" : "F"}</b>{" "}
-            inspect the building under the dot and light its links · <b>V</b> read its code · <b>Enter</b> go inside ·{" "}
+            inspect the building under the dot · <b>V</b> read its code · <b>Enter</b> go inside (both light it fully) ·{" "}
             <b>T</b> pick a stream to ride · <b>B</b> files · <b>N</b> next tour stop ·{" "}
             <b>Scroll</b> zoom to satellite · {locked ? "Esc: free the mouse" : "Click: mouse look"}
           </>

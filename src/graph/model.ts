@@ -30,6 +30,27 @@ export interface Building {
   fanIn: number;
   fanOut: number;
   landmark: boolean;
+  /** Dependencies between two rooms of this building (a function calling another in the same file). */
+  inner: InnerEdge[];
+  /** Rooms the rest of the project can reach: exported by the file, or used from another building. */
+  exportedIds: string[];
+}
+
+/** A "uses" edge between two rooms of the same building. */
+export interface InnerEdge {
+  source: string;
+  target: string;
+  type: string;
+}
+
+/** A "uses" edge between a room and a node of another building, seen from the room. */
+export interface OutsideEdge {
+  /** The node at the other end, and the building it belongs to. */
+  nodeId: string;
+  buildingId: string;
+  type: string;
+  /** "out": the room uses the other node. "in": the other node uses the room. */
+  direction: "out" | "in";
 }
 
 export interface Block {
@@ -106,11 +127,15 @@ export interface WorldModel {
   tour: TourStep[];
   /** Any node id (building or room) to the id of its building. */
   buildingOf: Map<string, string>;
+  /** Room id to its "uses" edges that cross into another building. */
+  outside: Map<string, OutsideEdge[]>;
 }
 
 export const UNZONED_ID = "district:unzoned";
 const ROOT_DIR = "(root)";
 const CONTAINS = "contains";
+/** A file listing what it offers: marks rooms as exported, not a dependency. */
+const EXPORTS = "exports";
 /** Directories with fewer buildings than this are merged into their parent. */
 export const MIN_BLOCK_SIZE = 3;
 
@@ -253,6 +278,8 @@ export function buildModel(graph: KnowledgeGraph): WorldModel {
       fanIn: 0,
       fanOut: 0,
       landmark: false,
+      inner: [],
+      exportedIds: [],
     });
   }
 
@@ -290,11 +317,35 @@ export function buildModel(graph: KnowledgeGraph): WorldModel {
 
   // Merge every non-containment edge into one link per ordered building pair.
   const linkMap = new Map<string, Link>();
+  const exported = new Set<string>();
+  const outside = new Map<string, OutsideEdge[]>();
+  const note = (roomId: string, edge: OutsideEdge) => {
+    const list = outside.get(roomId);
+    if (!list) outside.set(roomId, [edge]);
+    else if (!list.some((e) => e.nodeId === edge.nodeId && e.direction === edge.direction)) list.push(edge);
+  };
   for (const edge of graph.edges) {
     if (edge.type === CONTAINS) continue;
     const source = buildingOf.get(edge.source)!;
     const target = buildingOf.get(edge.target)!;
-    if (source === target) continue;
+    if (source === target) {
+      // Inside one building: an export marks the room, a dependency between two rooms is kept.
+      if (edge.type === EXPORTS && edge.target !== target) exported.add(edge.target);
+      else if (edge.source !== source && edge.target !== target && edge.source !== edge.target && kindOfType(edge.type) === "uses") {
+        const owner = buildings.get(source)!;
+        if (!owner.inner.some((e) => e.source === edge.source && e.target === edge.target)) {
+          owner.inner.push({ source: edge.source, target: edge.target, type: edge.type });
+        }
+      }
+      continue;
+    }
+    if (kindOfType(edge.type) === "uses") {
+      if (edge.source !== source) note(edge.source, { nodeId: edge.target, buildingId: target, type: edge.type, direction: "out" });
+      if (edge.target !== target) {
+        note(edge.target, { nodeId: edge.source, buildingId: source, type: edge.type, direction: "in" });
+        exported.add(edge.target);
+      }
+    }
     const key = `${source}\u0000${target}`;
     let link = linkMap.get(key);
     if (!link) {
@@ -310,6 +361,11 @@ export function buildModel(graph: KnowledgeGraph): WorldModel {
     if (link.kind !== "uses") continue;
     buildings.get(link.target)!.fanIn++;
     buildings.get(link.source)!.fanOut++;
+  }
+  for (const b of buildings.values()) {
+    b.exportedIds = b.rooms
+      .filter((room) => exported.has(room.node.id) || room.node.tags.includes("exported"))
+      .map((room) => room.node.id);
   }
   assignLabels(buildings);
 
@@ -353,5 +409,6 @@ export function buildModel(graph: KnowledgeGraph): WorldModel {
     links,
     tour: graph.tour,
     buildingOf,
+    outside,
   };
 }

@@ -20,9 +20,9 @@ function Folder({
   toggle: (path: string) => void;
   depth: number;
 }) {
-  const visited = useGame((s) => s.visited);
+  const understood = useGame((s) => s.understood);
   const isOpen = open.has(folder.path);
-  const lit = folder.buildingIds.reduce((sum, id) => sum + (visited.has(id) ? 1 : 0), 0);
+  const lit = folder.buildingIds.reduce((sum, id) => sum + (understood.has(id) ? 1 : 0), 0);
   return (
     <li>
       <button
@@ -34,7 +34,7 @@ function Folder({
       >
         <i aria-hidden="true">{isOpen ? "▾" : "▸"}</i>
         <span>{folder.name}</span>
-        <em title="Buildings lit of all in this folder">
+        <em title="Buildings understood (fully lit) of all in this folder">
           {lit}/{folder.buildingIds.length}
         </em>
       </button>
@@ -58,7 +58,8 @@ function Node(props: {
 }) {
   const { world, node, depth } = props;
   const selected = useGame((s) => node.kind === "file" && s.selectedId === node.buildingId);
-  const lit = useGame((s) => node.kind === "file" && s.visited.has(node.buildingId));
+  const lit = useGame((s) => node.kind === "file" && s.understood.has(node.buildingId));
+  const seen = useGame((s) => node.kind === "file" && s.seen.has(node.buildingId));
   if (node.kind === "folder") return <Folder {...props} folder={node} />;
   const building = world.model.buildings.get(node.buildingId)!;
   const district = world.layout.districts.find((d) => d.id === building.districtId);
@@ -66,7 +67,7 @@ function Node(props: {
     <li>
       <button
         type="button"
-        className={`tree-file${selected ? " selected" : ""}${lit ? " lit" : ""}`}
+        className={`tree-file${selected ? " selected" : ""}${lit ? " lit" : seen ? " seen" : ""}`}
         style={{ paddingLeft: 8 + depth * 12, "--neon": neonColor(district?.colorIndex ?? 0) } as React.CSSProperties}
         title={`${ROLE_INFO[building.role].name} · ${district?.name ?? ""}. Double-click to fly there.`}
         data-building={node.buildingId}

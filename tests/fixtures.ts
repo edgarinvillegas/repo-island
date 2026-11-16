@@ -91,6 +91,44 @@ export const knowledgeGraph = {
   ],
 };
 
+/**
+ * One file with calls between its own functions (and a loop), a class with a
+ * method, exports, and calls to and from other files.
+ */
+export const diagramGraph = {
+  project: { name: "diagram" },
+  nodes: [
+    node("file:src/flow.ts", "file", { filePath: "src/flow.ts" }),
+    node("function:src/flow.ts:main", "function", { filePath: "src/flow.ts", lineRange: [1, 10] }),
+    node("function:src/flow.ts:parse", "function", { filePath: "src/flow.ts", lineRange: [12, 20] }),
+    node("function:src/flow.ts:step", "function", { filePath: "src/flow.ts", lineRange: [22, 30] }),
+    node("function:src/flow.ts:idle", "function", { filePath: "src/flow.ts", lineRange: [4, 5] }),
+    node("class:src/flow.ts:Engine", "class", { filePath: "src/flow.ts", lineRange: [32, 60], tags: ["exported"] }),
+    node("function:src/flow.ts:Engine.run", "function", { filePath: "src/flow.ts", lineRange: [34, 50] }),
+    node("file:src/helpers.ts", "file", { filePath: "src/helpers.ts" }),
+    node("function:src/helpers.ts:clamp", "function", { filePath: "src/helpers.ts", lineRange: [1, 5] }),
+    node("file:src/cli.ts", "file", { filePath: "src/cli.ts" }),
+  ],
+  edges: [
+    edge("file:src/flow.ts", "function:src/flow.ts:main", "contains"),
+    edge("file:src/flow.ts", "function:src/flow.ts:parse", "contains"),
+    edge("file:src/flow.ts", "function:src/flow.ts:step", "contains"),
+    edge("file:src/flow.ts", "function:src/flow.ts:idle", "contains"),
+    edge("file:src/flow.ts", "class:src/flow.ts:Engine", "contains"),
+    edge("class:src/flow.ts:Engine", "function:src/flow.ts:Engine.run", "contains"),
+    edge("file:src/helpers.ts", "function:src/helpers.ts:clamp", "contains"),
+    edge("file:src/flow.ts", "function:src/flow.ts:main", "exports"),
+    edge("function:src/flow.ts:main", "function:src/flow.ts:parse", "calls"),
+    edge("function:src/flow.ts:main", "function:src/flow.ts:step", "calls"),
+    edge("function:src/flow.ts:main", "function:src/flow.ts:step", "calls"),
+    edge("function:src/flow.ts:parse", "function:src/flow.ts:step", "calls"),
+    edge("function:src/flow.ts:step", "function:src/flow.ts:main", "calls"),
+    edge("function:src/flow.ts:Engine.run", "function:src/flow.ts:step", "calls"),
+    edge("function:src/flow.ts:step", "function:src/helpers.ts:clamp", "calls"),
+    edge("file:src/cli.ts", "function:src/flow.ts:parse", "calls"),
+  ],
+};
+
 /** The smallest valid graph: a single node and nothing else. */
 export const tinyGraph = { nodes: [{ id: "only" }] };
 
