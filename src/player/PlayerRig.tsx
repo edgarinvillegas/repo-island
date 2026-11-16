@@ -250,8 +250,9 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (click && !useGame.getState().mapView) lock();
     };
     const onWheel = (e: WheelEvent) => {
-      // Lists in the HUD keep their own scrolling.
-      if (e.target instanceof Element && e.target.closest(".info-panel, .search, .code-viewer, .file-tree, .pad-card")) return;
+      // Scrolling over a panel of the HUD never zooms the view: lists keep their
+      // own scrolling, and a trackpad touch while pointing at a row must not move the camera.
+      if (e.target instanceof Element && e.target.closest("aside, header, footer, .search, .code-viewer, .file-tree")) return;
       e.preventDefault();
       const r = rig();
       const lim = limitsRef.current;
