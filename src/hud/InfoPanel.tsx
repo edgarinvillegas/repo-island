@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { connectionsOf, groupByDistrict, otherEnd, type ConnectionSection } from "../graph/connections";
 import type { Link } from "../graph/model";
 import { ROLE_INFO } from "../graph/role";
-import { useGame, type LoadedWorld } from "../game/store";
+import { useGame, useSecretId, type LoadedWorld } from "../game/store";
 import { LINK_COLORS, neonColor } from "../world/palette";
 import { typesText } from "../world/streamNet";
 
@@ -120,7 +120,12 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
   );
   const { model, layout } = world;
   const building = selectedId ? model.buildings.get(selectedId) : undefined;
-  const sections = useMemo(() => (selectedId ? connectionsOf(model, selectedId) : []), [model, selectedId]);
+  // A flow mission asks what this building uses: the list would answer for the player.
+  const secret = useSecretId(world) === selectedId && selectedId !== null;
+  const sections = useMemo(
+    () => (selectedId ? connectionsOf(model, selectedId).filter((s) => !secret || s.key !== "uses-out") : []),
+    [model, selectedId, secret],
+  );
 
   if (!building) return null;
   const district = layout.districts.find((d) => d.id === building.districtId);
@@ -209,6 +214,12 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
         </ul>
       )}
 
+      {secret && (
+        <p className="secret">
+          The mission asks what this file uses, so that list is hidden. The beams still show; the code (V) and the
+          inside of the building tell too.
+        </p>
+      )}
       {/* Keyed by building, so a section's "more" resets when another building is inspected. */}
       {sections.map((section) => (
         <Section key={`${building.id}:${section.key}`} world={world} id={building.id} section={section} />

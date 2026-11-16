@@ -4,6 +4,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo } from "react";
 import * as THREE from "three";
+import { districtComplete, districtProgress } from "../game/missions";
 import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
 import { neonColor } from "./palette";
@@ -67,13 +68,20 @@ const elements = new Map<string, HTMLElement>();
 /** Rendered in the HUD. */
 export function DistrictLabels({ world }: { world: LoadedWorld }) {
   const labels = useMemo(() => districtLabels(world), [world]);
+  // Missions mode: a district shows its missions, and a tick once all are done.
+  const missionsOn = useGame((s) => s.mode === "missions");
+  const scores = useGame((s) => s.missionScores);
+  const progress = useMemo(
+    () => (missionsOn ? districtProgress(world.missions, scores) : new Map()),
+    [world, missionsOn, scores],
+  );
   return (
     <div className="district-labels">
       {labels.map((label) => (
         <button
           key={label.id}
           type="button"
-          className="district-label"
+          className={districtComplete(progress.get(label.id)) ? "district-label complete" : "district-label"}
           style={{ "--neon": label.color } as React.CSSProperties}
           ref={(el) => {
             if (el) elements.set(label.id, el);
@@ -86,8 +94,20 @@ export function DistrictLabels({ world }: { world: LoadedWorld }) {
           onFocus={() => useGame.getState().focusDistrict(label.id)}
           onBlur={() => useGame.getState().focusDistrict(null)}
         >
-          {label.name}
-          <small>{label.count} buildings</small>
+          <span>
+            {districtComplete(progress.get(label.id)) && <b aria-label="All missions done">✓ </b>}
+            {label.name}
+            {progress.has(label.id) && !districtComplete(progress.get(label.id)) && (
+              <i>
+                {" "}
+                {progress.get(label.id).done}/{progress.get(label.id).total}
+              </i>
+            )}
+          </span>
+          <small>
+            {label.count} buildings
+            {progress.has(label.id) && ` · missions ${progress.get(label.id).done} of ${progress.get(label.id).total}`}
+          </small>
         </button>
       ))}
       {blockLabels(world).map((label) => (

@@ -241,7 +241,10 @@ export interface PlayerInput {
   /** Wanted direction on the ground plane, world space, length 0..1. */
   moveX: number;
   moveZ: number;
+  /** Full speed on the ground. Off: a walk. */
   sprint: boolean;
+  /** Faster jetpack and glider. When left out, `sprint` decides. */
+  boost?: boolean;
   /** Jump key held: tap to jump, tap again to double jump, hold for the jetpack. */
   jump: boolean;
   /** Drop fast instead of gliding. */
@@ -425,7 +428,7 @@ export function stepPlayer(p: PlayerState, input: PlayerInput, dt: number, c: Co
     mx /= length;
     mz /= length;
   }
-  const boost = input.sprint ? MOVE.flightBoost : 1;
+  const boost = (input.boost ?? input.sprint) ? MOVE.flightBoost : 1;
   let speed: number;
   let accel: number;
   if (mode === "ground") {

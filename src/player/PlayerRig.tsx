@@ -248,7 +248,13 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       // A click on a beam of the ride list rides it. Otherwise, at street
       // level, a plain click captures the mouse for looking around.
       if (click && rideFocused()) return;
-      if (click && !useGame.getState().mapView) lock();
+      if (click && !useGame.getState().mapView) {
+        // A click on a building inspects it, as on the map; the same click
+        // captures the mouse, so the next ones inspect what the dot is on.
+        const game = useGame.getState();
+        if (game.hoveredId && !game.rideMenu && !rig().inside) game.select(game.hoveredId);
+        lock();
+      }
     };
     const onWheel = (e: WheelEvent) => {
       // Scrolling over a panel of the HUD never zooms the view: lists keep their
@@ -277,6 +283,26 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (game.code) return;
       keys.current.add(e.code);
       if (e.code === "KeyB") game.toggleFiles();
+      if (game.mode === "missions") {
+        if (e.code === "KeyJ") game.toggleBoard();
+        const mission = game.play ? world.missions.byId.get(game.play.missionId) : undefined;
+        const pick = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+        // A number answers the question on screen: the tour's first, then the flow's.
+        const question = game.checkpoint?.picked === null ? world.missions.checkpoints.get(game.checkpoint.step) : undefined;
+        if (pick && question) {
+          const option = question.options[Number(pick[1]) - 1];
+          if (option) game.answerCheckpoint(option);
+          return;
+        }
+        if (pick && !game.rideMenu && mission?.kind === "flow" && game.play?.kind === "flow" && !game.play.done) {
+          const option = mission.hops[game.play.hop]?.options[Number(pick[1]) - 1];
+          if (option) game.flowAnswer(option);
+          return;
+        }
+        if (e.code === "KeyY" && mission?.kind === "riddle") game.riddleGuess();
+        if (e.code === "KeyY" && mission?.kind === "blast") game.blastTag();
+        if (e.code === "KeyH" && mission?.kind === "riddle") game.riddleHint();
+      }
       if (e.code === "KeyV") {
         // The code of what is in front of the player: the terminal indoors, else the building.
         const id = game.interior?.buildingId ?? game.selectedId ?? game.atBuildingId;
@@ -499,7 +525,11 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       const i = input.current;
       i.moveX = direction.x;
       i.moveZ = direction.z;
-      i.sprint = isDown(k, "ShiftLeft", "ShiftRight");
+      // Full speed is the default on the ground; Shift slows to a walk. In the
+      // air Shift is still the boost.
+      const shift = isDown(k, "ShiftLeft", "ShiftRight");
+      i.sprint = !shift;
+      i.boost = shift;
       i.jump = k.has("Space");
       i.dive = isDown(k, "KeyC", "ControlLeft", "ControlRight");
       stepPlayer(p, i, dt, solid);

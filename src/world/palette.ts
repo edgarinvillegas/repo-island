@@ -34,3 +34,24 @@ export const LINK_COLORS = {
   both: "#fff1d6",
   other: "#9b8cff",
 } as const;
+
+/**
+ * Colours of the marks a mission puts on buildings, shared by the city and
+ * the mission card. "target", "hit" and "missed" buildings also go dark.
+ */
+export const MARK_COLORS = {
+  /** A building offered as an answer. */
+  option: "#c9a6ff",
+  /** Tagged by the player as broken. */
+  tagged: "#ffc233",
+  /** The deleted file of a blast radius mission. */
+  target: "#ff3355",
+  /** Broken, and the player tagged it. */
+  hit: "#49ff9a",
+  /** Broken, and the player did not tag it. */
+  missed: "#ff3355",
+  /** Tagged, but it does not break. */
+  wrong: "#ffc233",
+  /** The answer of a solved riddle. */
+  found: "#49ff9a",
+} as const;

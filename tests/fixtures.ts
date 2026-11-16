@@ -129,6 +129,55 @@ export const diagramGraph = {
   ],
 };
 
+/**
+ * A small app with real descriptions, an entry point, a chain of files using
+ * each other, and helpers several files lean on: enough for every mission.
+ */
+export const missionGraph = (() => {
+  const files: [string, string, string[]?][] = [
+    ["src/main.ts", "Starts the server: reads the settings, opens the database pool and mounts the routes.", ["entry-point"]],
+    ["src/routes.ts", "Maps every HTTP path to its handler and checks the caller's session first."],
+    ["src/orders.ts", "Places an order: validates the basket, charges the card and writes the result."],
+    ["src/billing.ts", "Talks to the payment provider and retries a charge that timed out."],
+    ["src/store.ts", "Reads and writes orders and customers through prepared SQL statements."],
+    ["src/pool.ts", "Keeps a fixed number of database connections open and hands them out."],
+    ["src/driver.ts", "Speaks the wire protocol of the database: frames, handshake and errors."],
+    ["src/logger.ts", "Writes structured log lines with a request id so one call can be traced."],
+    ["src/settings.ts", "Loads configuration from the environment and fails early when a value is missing."],
+    ["web/cart.tsx", "Shows the basket, lets the customer change quantities and sends the order."],
+    ["web/api.ts", "Thin fetch wrapper the pages use to call the server and decode its errors."],
+  ];
+  const id = (path: string) => `file:${path}`;
+  const uses: [string, string][] = [
+    ["src/main.ts", "src/routes.ts"],
+    ["src/main.ts", "src/settings.ts"],
+    ["src/routes.ts", "src/orders.ts"],
+    ["src/routes.ts", "src/logger.ts"],
+    ["src/orders.ts", "src/billing.ts"],
+    ["src/orders.ts", "src/store.ts"],
+    ["src/billing.ts", "src/logger.ts"],
+    ["src/store.ts", "src/pool.ts"],
+    ["src/pool.ts", "src/driver.ts"],
+    ["src/pool.ts", "src/settings.ts"],
+    ["web/cart.tsx", "web/api.ts"],
+  ];
+  return {
+    project: { name: "orders" },
+    nodes: files.map(([path, summary, tags]) => node(id(path), "file", { filePath: path, summary, tags: tags ?? [] })),
+    edges: uses.map(([source, target]) => edge(id(source), id(target), "imports")),
+    layers: [
+      { id: "layer:server", name: "Server", description: "The API", nodeIds: files.slice(0, 5).map(([path]) => id(path)) },
+      { id: "layer:infra", name: "Plumbing", description: "Shared parts", nodeIds: files.slice(5, 9).map(([path]) => id(path)) },
+      { id: "layer:web", name: "Web", description: "The pages", nodeIds: files.slice(9).map(([path]) => id(path)) },
+    ],
+    tour: [
+      { order: 1, title: "Start", description: "Where it boots", nodeIds: [id("src/main.ts"), id("src/routes.ts")] },
+      { order: 2, title: "Orders", description: "The core", nodeIds: [id("src/orders.ts")] },
+      { order: 3, title: "Nowhere", description: "No place", nodeIds: [] },
+    ],
+  };
+})();
+
 /** The smallest valid graph: a single node and nothing else. */
 export const tinyGraph = { nodes: [{ id: "only" }] };
 

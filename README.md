@@ -8,7 +8,7 @@ A browser game that turns any [understand-anything](https://github.com/Lum1104/U
 
 ## Status
 
-Milestone 8: inside a building, and lights that mean something. Phase 2 (make it fun and make it teach) so far: real code and a readable city (milestone 7), then file diagrams you walk through and a city that shows what you have understood, not just where you have been. You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it.
+Milestone 9: missions from the graph alone. Phase 2 (make it fun and make it teach) so far: real code and a readable city (milestone 7), file diagrams you walk through and a city that shows what you have understood (milestone 8), and now questions about the real project to answer in the city, with no AI involved. You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it.
 
 The city can be read:
 
@@ -17,7 +17,7 @@ The city can be read:
 - **Shape by role.** A building's silhouette says what kind of file it is: code is a tower (stepped when complex), an entry point a spire on a wide base, an API route a gate of two pillars, UI a glass block with big panes, data four storage tanks, a test a core inside corner scaffolding, docs a low stepped library, config a low bunker, infrastructure a plant with chimneys. Shapes made of several pieces (gate, tanks, scaffolding) stand on one slab with a neon rim around the whole lot, and their pieces share the building's height: only the height of the whole building means something (lines, rooms and complexity). The role comes from the node's type, then its file name and extension, then its path and tags. "Legend" in the top bar lists the shapes and how many of each the world has.
 - **Files.** B or "Files" opens the project's folder tree. Each file is a building: click to inspect it, double-click to fly there. Folders show how many of their buildings are understood (fully lit); a file's dot is hollow, outlined once seen and filled once understood. Inspecting a building anywhere opens the tree at its file.
 - **Where you are.** The district and directory you stand in show above the radar, and directory names float over the blocks when the view is just above the roofs.
-- **Explore and Missions.** The switch in the top bar picks how a world is played and is saved per world. Explore is free roam with nothing asked of you. Missions will add questions about the project to answer in the city; they arrive in milestone 9, and until then both modes play the same.
+- **Explore and Missions.** A world asks how you want to play it the first time it opens; the switch in the top bar changes that at any time and is saved per world. Explore is free roam with nothing asked of you. Missions adds questions about the project to answer in the city (see below). Lights are shared by both, and nothing of the missions is on screen in Explore.
 
 The city runs the project:
 
@@ -36,15 +36,23 @@ And it can be read from the inside:
 - **Portals.** The back wall has one glowing portal per file this one uses (the ten most important; a sign counts the rest). Walking into one rides the stream to that building. A portal flares when the pad you stand on uses something in that file. The door wall lists who uses this file.
 - **Guided tour.** A world opens with the tour on offer. It uses the tour steps from the graph: each step has a narration card and flies you to its files one by one, with gold beams over them. Each stop is inspected on arrival, so its beams, name tags and details show. When a step points at a function or class, its pad inside the building glows gold. A graph without a tour gets one stop per district, at the building the rest of the district uses most. The tour remembers the step you were on.
 
+Missions mode asks about the real project:
+
+- **Where missions come from.** They are made from the graph alone and seeded by the world's name, so a world always has the same ones. A graph that cannot support a kind (no chain of files using each other, no descriptions, nothing depended on) gets none of that kind. "Board" in the top bar (or J) lists them by kind with your score.
+- **Flow.** Starts at an entry point (tagged `entry-point`, or shaped as one; else a file nothing uses) and follows what each file uses for 3 to 6 hops. At each hop you pick the next file from the real one and up to three it does not use. The choices glow lilac in the city. A right pick rides the stream there; a wrong one says why in terms of the project ("it is the other way round", "it is used by ...") and costs points. While a hop is asked, the details panel hides that file's "uses" list, its name tags and its ride list; the beams, the code (V) and the inside of the building still tell.
+- **Riddle.** A file's description with its name blanked out. Find the building, inspect it and say it is the one (Y). Two hints, the district and then the directory, each cost points, and so does a wrong guess, which tells you what that file really is.
+- **Blast radius.** "This file is deleted": tag (Y) every building that uses it, directly or through other files (3 to 12 of them). Reveal turns what really breaks dark, with a green edge where you tagged it and a red one where you missed, and the card shows the chain through which each one depends on the deleted file.
+- **Tour questions.** In Missions mode each tour step ends with one multiple-choice question about its places ("which file does this describe?", "which of these does X use?"). N again skips it; a wrong answer is asked again the next time through.
+- **Score, streak, districts.** A mission keeps its best score. The streak counts answers right at the first try in a row. A district is complete when all its missions are done: its name on the map gets a tick, and until then shows how many are done. Answering right also lights the buildings involved fully. Scores are saved with the world; "Reset scores" on the board clears them, "Lights out" does not.
+
 ## Controls
 
 On foot and in the air:
 
-- WASD or arrows: move. Shift: sprint (or boost while flying).
+- WASD or arrows: move at full speed. Shift: walk (or boost while flying).
 - Space: jump. Space again in the air: double jump. Hold Space: jetpack.
 - Let go of Space high up and the glider opens; at the very top it hovers. C or Ctrl: drop fast instead (only does something in the air).
-- Click: capture the mouse to look around (Esc frees it). Or drag to look, Q/E to turn.
-- Click with the mouse captured, or F at any time: inspect the building under the dot in the centre of the screen. Its links light up; name tags show where the main ones are.
+- Click a building: inspect it. The same click captures the mouse to look around (Esc frees it); from then on a click, or F at any time, inspects the building under the dot in the centre of the screen. Its links light up; name tags show where the main ones are. Or drag to look, Q/E to turn.
 - G: fly to the inspected building. `/`: search files, functions and districts, Enter to fly there.
 - T: list the streams to ride from the building you are at, or the inspected one. 1 to 9: ride one; or point at a beam (the dot, with the mouse captured) and click. T again: close the list.
 - R: up onto the roof of the building you are at (or the inspected one); on a roof, back down to the street.
@@ -66,6 +74,11 @@ Inside a building:
 - Enter, or walking back through the door behind you: leave. Flying somewhere (G, search, the tour) also takes you out.
 
 In the details panel: click a linked building to inspect it, or its ride button (⤳) to ride the link there. Big lists are grouped by district.
+
+In Missions mode:
+
+- J: the mission board. 1 to 4: answer the question on screen (a flow's hop, or the tour's question).
+- Y: "it is this one" for a riddle, tag or untag for a blast radius, about the inspected building. H: a riddle hint.
 
 Anywhere: Esc closes the details panel. Drop a `knowledge-graph.json` file on the page to open it as a world.
 
@@ -99,6 +112,7 @@ The path may be a project folder, an understand-anything output folder (`.ua`, `
 - `src/world/Signs.tsx`: the file names on walls and roofs, all drawn into one texture.
 - `src/world/flowNet.ts`: the arcs between districts for the map; `DistrictFlows.tsx` draws them. `LinkLabels.tsx`: name tags over linked buildings. `RideTags.tsx`: picking a beam of the ride list, and its number badges.
 - `src/player/`: movement and collisions (`physics.ts`), camera maths (`camera.ts`), the rig that runs both each frame, and the character model.
-- `src/hud/`: world picker, top bar, search, radar, district popup, building info panel, tour card, indoor cards, code viewer, file tree.
-- `src/game/`: shared UI state, search, source fetching and highlighting helpers (`code.ts`), the tour (`tour.ts`), event bus, browser save data (`progress.ts`, version 2: seen, understood, read), quest type definitions for the later game phase.
-- `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large), including movement, collisions, camera, search, streams, rides, link kinds, labels, district flows, interiors and the tour.
+- `src/hud/`: world picker, top bar, search, radar, district popup, building info panel, tour card, indoor cards, code viewer, file tree, and `Missions.tsx` (the first-open question, the board, the mission card).
+- `src/game/`: shared UI state, search, source fetching and highlighting helpers (`code.ts`), the tour (`tour.ts`), event bus, browser save data (`progress.ts`, version 2: seen, understood, read, mission scores and streak).
+- `src/game/missions/`: the missions as pure functions: seeded randomness (`rng.ts`), the generators (`flow.ts`, `riddle.ts`, `blast.ts`, `checkpoint.ts`), `index.ts` (all missions of a world, district completion) and `play.ts` (answers, scoring, what the city marks).
+- `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large), including movement, collisions, camera, search, streams, rides, link kinds, labels, district flows, interiors, the tour and the missions.

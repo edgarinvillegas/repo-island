@@ -7,12 +7,16 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ROLES } from "../graph/role";
+import type { Mark } from "../game/missions/play";
 import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
 import { buildingParts, roofTop } from "./buildings";
-import { neonColor } from "./palette";
+import { MARK_COLORS, neonColor } from "./palette";
 import { FOG_PARS, HASH, OUTPUT, sharedUniforms } from "./shared";
 import { PING, pingFrom } from "./streamNet";
+
+/** Marks that switch a building's own lights off: what a deleted file takes down. */
+const DARK_MARKS: ReadonlySet<Mark> = new Set<Mark>(["target", "hit", "missed"]);
 
 /** Light-up time for a building not yet seen or understood: never. */
 const UNLIT = 1e9;
@@ -35,6 +39,9 @@ const vertexShader = /* glsl */ `
   /** Index of the building's role: picks the wall style. */
   attribute float aRole;
   varying float vRole;
+  /** rgb: colour of a mission mark. a: 0 none, 1 glowing, 2 gone dark with a glowing edge. */
+  attribute vec4 aMark;
+  varying vec4 vMark;
   uniform float uTime;
   uniform float uPingEnd;
   uniform float uSelected;
@@ -54,6 +61,7 @@ const vertexShader = /* glsl */ `
   void main() {
     vLinked = aLinked;
     vRole = aRole;
+    vMark = aMark;
     vLitAge = uTime - aLitAt;
     vSeen = clamp((uTime - aSeenAt) / 1.2, 0.0, 1.0);
     float flare = smoothstep(0.0, 0.25, uTime - aPing.a) * (1.0 - smoothstep(uPingEnd, uPingEnd + 1.5, uTime));
@@ -86,6 +94,7 @@ const fragmentShader = /* glsl */ `
   varying vec4 vPing;
   varying float vLinked;
   varying float vRole;
+  varying vec4 vMark;
   /** 0..1: how far the buildings not connected to the inspected one step back. */
   uniform float uDim;
   ${FOG_PARS}
@@ -200,7 +209,21 @@ const fragmentShader = /* glsl */ `
     // Standing on the roof, the wash fades out so the roof keeps its look.
     float wash = vNormal.y > 0.5 ? 0.4 * smoothstep(30.0, 220.0, near) : 0.1;
     color = mix(color, vec3(1.0) * pulse + vColor * 0.6, vSelected * wash);
-    color *= 1.0 - 0.8 * uDim * (1.0 - vLinked);
+    color *= 1.0 - 0.8 * uDim * (1.0 - vLinked) * (1.0 - step(0.5, vMark.a));
+
+    // Mission marks: a glowing edge in the mark's colour; "broken" buildings go dark first.
+    if (vMark.a > 0.5 && !spire) {
+      float edgeGlow = 0.0;
+      if (vNormal.y > 0.5) {
+        vec2 halfRoof = vSize.xz * 0.5;
+        float inset = min(halfRoof.x - abs(vLocal.x), halfRoof.y - abs(vLocal.z));
+        edgeGlow = 0.3 + 1.5 * (1.0 - smoothstep(1.3, 1.8, inset));
+      } else if (vNormal.y > -0.5) {
+        edgeGlow = 0.1 + 1.6 * smoothstep(vSize.y - 2.4, vSize.y - 1.8, vLocal.y) + 0.6 * exp(-vWorld.y * 0.35);
+      }
+      if (vMark.a > 1.5) color *= 0.08;
+      color += vMark.rgb * edgeGlow * (0.75 + 0.25 * sin(uTime * 5.0));
+    }
 
     gl_FragColor = vec4(applyFog(color, vWorld), 1.0);
     ${OUTPUT}
@@ -220,6 +243,7 @@ interface CityMesh {
   seenAt: THREE.InstancedBufferAttribute;
   ping: THREE.InstancedBufferAttribute;
   linked: THREE.InstancedBufferAttribute;
+  mark: THREE.InstancedBufferAttribute;
 }
 
 function buildCity(world: LoadedWorld): CityMesh {
@@ -276,6 +300,8 @@ function buildCity(world: LoadedWorld): CityMesh {
   geometry.setAttribute("aPing", ping);
   const linked = new THREE.InstancedBufferAttribute(new Float32Array(matrices.length), 1);
   geometry.setAttribute("aLinked", linked);
+  const mark = new THREE.InstancedBufferAttribute(new Float32Array(matrices.length * 4), 4);
+  geometry.setAttribute("aMark", mark);
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
@@ -292,7 +318,7 @@ function buildCity(world: LoadedWorld): CityMesh {
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
   mesh.computeBoundingBox();
-  return { mesh, material, owner, indexOf, instancesOf, litAt, seenAt, ping, linked };
+  return { mesh, material, owner, indexOf, instancesOf, litAt, seenAt, ping, linked, mark };
 }
 
 export function City({ world }: { world: LoadedWorld }) {
@@ -302,6 +328,21 @@ export function City({ world }: { world: LoadedWorld }) {
   const seen = useGame((s) => s.seen);
   const understood = useGame((s) => s.understood);
   const ping = useGame((s) => s.ping);
+  const marks = useGame((s) => s.marks);
+
+  // Mission marks: options to pick from, tags, and what a reveal turned dark.
+  useEffect(() => {
+    const values = city.mark.array as Float32Array;
+    values.fill(0);
+    const color = new THREE.Color();
+    for (const [id, kind] of marks) {
+      color.set(MARK_COLORS[kind]);
+      for (const instance of city.instancesOf.get(id) ?? []) {
+        values.set([color.r, color.g, color.b, DARK_MARKS.has(kind) ? 2 : 1], instance * 4);
+      }
+    }
+    city.mark.needsUpdate = true;
+  }, [city, marks]);
 
   useEffect(
     () => () => {

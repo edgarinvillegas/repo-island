@@ -14,6 +14,11 @@ export interface SaveData {
   tourStep: number;
   /** How the world is played: free roam, or with missions. */
   mode: PlayMode;
+  /** Missions and tour checkpoints done: id to the best score earned. */
+  missions: Record<string, number>;
+  /** Answers given right at the first try in a row, and the longest such run. */
+  streak: number;
+  bestStreak: number;
 }
 
 /** "explore": free roam, nothing asked of the player. "missions": the game layer on top. */
@@ -34,12 +39,25 @@ export interface KnownIds {
   nodes: ReadonlySet<string>;
   /** The ids that are buildings; the rest are rooms. */
   buildings: ReadonlySet<string>;
+  /** Ids of the missions and checkpoints the world offers. Scores of others are dropped. */
+  missions?: ReadonlySet<string>;
 }
 
 export const saveKey = (world: string) => `ua-game:save:${world}`;
 
 export function emptySave(world: string): SaveData {
-  return { version: 2, world, seen: [], understood: [], read: [], tourStep: 0, mode: "explore" };
+  return {
+    version: 2,
+    world,
+    seen: [],
+    understood: [],
+    read: [],
+    tourStep: 0,
+    mode: "explore",
+    missions: {},
+    streak: 0,
+    bestStreak: 0,
+  };
 }
 
 const idList = (value: unknown): string[] | null =>
@@ -81,7 +99,27 @@ export function parseSave(text: string | null, world: string, known?: KnownIds):
     // An understood building is also a seen one.
     seen = [...new Set([...seen, ...understood])];
     const tourStep = typeof raw.tourStep === "number" && raw.tourStep >= 0 ? Math.floor(raw.tourStep) : 0;
-    return { version: 2, world, seen, understood, read, tourStep, mode: raw.mode === "missions" ? "missions" : "explore" };
+    // Mission scores arrived after version 2 was out: a save without them is still version 2.
+    const missions: Record<string, number> = {};
+    if (raw.missions && typeof raw.missions === "object" && !Array.isArray(raw.missions)) {
+      for (const [id, score] of Object.entries(raw.missions as Record<string, unknown>)) {
+        if (typeof score === "number" && score >= 0 && (!known?.missions || known.missions.has(id))) missions[id] = score;
+      }
+    }
+    const count = (value: unknown) => (typeof value === "number" && value >= 0 ? Math.floor(value) : 0);
+    const streak = count(raw.streak);
+    return {
+      version: 2,
+      world,
+      seen,
+      understood,
+      read,
+      tourStep,
+      mode: raw.mode === "missions" ? "missions" : "explore",
+      missions,
+      streak,
+      bestStreak: Math.max(streak, count(raw.bestStreak)),
+    };
   } catch {
     return emptySave(world);
   }
@@ -109,3 +147,20 @@ export function markMode(save: SaveData, mode: PlayMode): SaveData {
 export function markTourStep(save: SaveData, step: number): SaveData {
   return save.tourStep === step ? save : { ...save, tourStep: step };
 }
+
+/** Returns a new save with a mission's score, keeping the best one (same object if nothing changed). */
+export function markMission(save: SaveData, missionId: string, score: number): SaveData {
+  const best = save.missions[missionId];
+  return best !== undefined && best >= score ? save : { ...save, missions: { ...save.missions, [missionId]: score } };
+}
+
+/** Returns a new save with the streak one longer after a clean answer, or back to zero. */
+export function markStreak(save: SaveData, clean: boolean): SaveData {
+  if (!clean) return save.streak === 0 ? save : { ...save, streak: 0 };
+  const streak = save.streak + 1;
+  return { ...save, streak, bestStreak: Math.max(save.bestStreak, streak) };
+}
+
+/** Points earned over every mission and checkpoint. */
+export const totalScore = (missions: Readonly<Record<string, number>>): number =>
+  Object.values(missions).reduce((sum, score) => sum + score, 0);

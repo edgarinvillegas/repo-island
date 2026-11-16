@@ -1,5 +1,5 @@
-// Typed event bus. The world emits; future game mechanics (quests,
-// collectibles, tour campaign) subscribe without the world knowing them.
+// Typed event bus. The world and the missions emit; anything else (sound,
+// the oracle, later mechanics) subscribes without them knowing it.
 
 export interface GameEvents {
   "entered-district": { districtId: string };
@@ -17,6 +17,10 @@ export interface GameEvents {
   "left-interior": { buildingId: string };
   /** The guided tour moved to a stop. `buildingId` is null for a step without places. */
   "tour-step": { step: number; stop: number; title: string; buildingId: string | null };
+  "mission-started": { missionId: string; kind: string };
+  /** An answer inside a mission: a hop picked, a guess made, a tour checkpoint answered. */
+  "mission-step": { missionId: string; correct: boolean };
+  "mission-done": { missionId: string; kind: string; score: number };
 }
 
 type Handler<K extends keyof GameEvents> = (payload: GameEvents[K]) => void;

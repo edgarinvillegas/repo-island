@@ -44,6 +44,9 @@ describe("progress", () => {
       read: ["a.f"],
       tourStep: 3,
       mode: "explore",
+      missions: {},
+      streak: 0,
+      bestStreak: 0,
     });
   });
 
@@ -72,6 +75,9 @@ describe("progress", () => {
       read: ["a.f"],
       tourStep: 1,
       mode: "explore",
+      missions: {},
+      streak: 0,
+      bestStreak: 0,
     });
   });
 
@@ -86,6 +92,9 @@ describe("progress", () => {
       read: ["a.f"],
       tourStep: 4,
       mode: "missions",
+      missions: {},
+      streak: 0,
+      bestStreak: 0,
     });
     // Without the graph nothing can be told apart yet: everything is kept as seen.
     expect(parseSave(old, "shop").seen).toEqual(["a", "a.f", "gone", "b"]);

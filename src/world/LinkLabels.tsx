@@ -7,7 +7,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo } from "react";
 import * as THREE from "three";
 import { linkedBuildings, type LinkedBuilding } from "../graph/connections";
-import { useGame, type LoadedWorld } from "../game/store";
+import { useGame, useSecretId, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
 import { LINK_COLORS } from "./palette";
 
@@ -21,9 +21,16 @@ const elements = new Map<string, HTMLElement>();
 
 function useLinked(world: LoadedWorld): LinkedBuilding[] {
   const selectedId = useGame((s) => s.selectedId);
+  // A flow mission asks what this building uses: those name tags stay off.
+  const secret = useSecretId(world) === selectedId;
   return useMemo(
-    () => (selectedId ? linkedBuildings(world.model, selectedId).slice(0, LABELLED) : []),
-    [world, selectedId],
+    () =>
+      selectedId
+        ? linkedBuildings(world.model, selectedId)
+            .filter((item) => !secret || item.direction === "in")
+            .slice(0, LABELLED)
+        : [],
+    [world, selectedId, secret],
   );
 }
 

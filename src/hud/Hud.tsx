@@ -14,6 +14,7 @@ import { DistrictFlowCard } from "./DistrictFlowCard";
 import { FileTree } from "./FileTree";
 import { EnterPrompt, InsideCard, PadCard } from "./Indoors";
 import { InfoPanel } from "./InfoPanel";
+import { MissionBoard, MissionCard, MissionStatus, ModeAsk } from "./Missions";
 import { Radar } from "./Radar";
 import { Search } from "./Search";
 import { TourCard } from "./Tour";
@@ -246,12 +247,17 @@ export function Hud({ world }: { world: LoadedWorld }) {
   const toggleFiles = useGame((s) => s.toggleFiles);
   const legendOpen = useGame((s) => s.legendOpen);
   const toggleLegend = useGame((s) => s.toggleLegend);
+  // The mission card sits where a district announces itself.
+  const missionOn = useGame((s) => s.mode === "missions" && s.play !== null);
   const { model } = world;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // With the code viewer open, Esc closes that instead.
-      if (e.code === "Escape" && !useGame.getState().code) useGame.getState().select(null);
+      if (e.code !== "Escape" || useGame.getState().code) return;
+      // The board closes first; the details panel on the next press.
+      if (useGame.getState().boardOpen) useGame.getState().toggleBoard(false);
+      else useGame.getState().select(null);
     };
     // A clicked button must not keep the focus, or Space (jump) would press it again.
     const onClick = () => {
@@ -312,6 +318,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
               Missions
             </button>
           </span>
+          {mode === "missions" && <MissionStatus />}
           <button type="button" aria-pressed={filesOpen} title="The project's folders and files (B)" onClick={toggleFiles}>
             Files
           </button>
@@ -339,17 +346,15 @@ export function Hud({ world }: { world: LoadedWorld }) {
         </nav>
       </header>
 
-      {!inside && <DistrictPopup world={world} />}
+      {!inside && !missionOn && <DistrictPopup world={world} />}
       <TourCard world={world} />
       {!inside && <DistrictFlowCard world={world} />}
       {!inside && <RidePrompt world={world} />}
       {!inside && <RideMenu world={world} />}
       {!inside && !mapView && <Location world={world} />}
-      {mode === "missions" && (
-        <p className="missions-note" role="status">
-          Missions mode is on. The missions themselves arrive in milestone 9; until then the city plays as in Explore.
-        </p>
-      )}
+      {mode === "missions" && <MissionCard world={world} />}
+      {mode === "missions" && <MissionBoard world={world} />}
+      <ModeAsk world={world} />
       <FileTree world={world} />
       <Legend world={world} />
       {!mapView && !inside && <EnterPrompt world={world} />}
@@ -362,7 +367,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
       <footer className="help">
         {inside ? (
           <>
-            <b>WASD</b> move · <b>Space</b> jump, hold for jetpack · stand on a pad to read its code ·{" "}
+            <b>WASD</b> move · <b>Shift</b> walk · <b>Space</b> jump, hold for jetpack · stand on a pad to read its code ·{" "}
             <b>V</b> the whole file · orange paths: calls · portals at the back: ride to a file this one uses ·{" "}
             <b>Enter</b> or the door behind you: leave · <b>N</b> next tour stop
           </>
@@ -373,10 +378,15 @@ export function Hud({ world }: { world: LoadedWorld }) {
           </>
         ) : (
           <>
-            <b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump, again to double jump, hold for
-            jetpack · release to glide · <b>C</b> drop fast in the air · <b>{locked ? "Click" : "F"}</b>{" "}
-            inspect the building under the dot · <b>V</b> read its code · <b>Enter</b> go inside (both light it fully) ·{" "}
+            <b>WASD</b> move · <b>Shift</b> walk (boost in the air) · <b>Space</b> jump, again to double jump, hold for
+            jetpack · release to glide · <b>C</b> drop fast in the air · <b>Click</b> a building, or <b>F</b>{" "}
+            for the one under the dot: inspect it · <b>V</b> read its code · <b>Enter</b> go inside (both light it fully) ·{" "}
             <b>T</b> pick a stream to ride · <b>R</b> roof or street · <b>B</b> files · <b>N</b> next tour stop ·{" "}
+            {mode === "missions" && (
+              <>
+                <b>J</b> mission board ·{" "}
+              </>
+            )}
             <b>Scroll</b> zoom to satellite · {locked ? "Esc: free the mouse" : "Click: mouse look"}
           </>
         )}
