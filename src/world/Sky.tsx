@@ -1,5 +1,6 @@
 // Night sky dome with a glowing horizon and stars, plus the light beams that
 // mark landmark towers.
+import { roofTop } from "./buildings";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { LoadedWorld } from "../game/store";
@@ -127,9 +128,10 @@ export function Beacons({ world }: { world: LoadedWorld }) {
     const instanced = new THREE.InstancedMesh(geometry, material, lots.length);
     const matrix = new THREE.Matrix4();
     lots.forEach((lot, i) => {
-      matrix
-        .makeScale(BEAM_WIDTH, beamHeight, BEAM_WIDTH)
-        .setPosition(lot.x + lot.w / 2, lot.h, lot.z + lot.d / 2);
+      // From the highest part, like the mast and the streams.
+      const b = world.model.buildings.get(lot.buildingId)!;
+      const top = roofTop(lot, b.complexity, b.role);
+      matrix.makeScale(BEAM_WIDTH, beamHeight, BEAM_WIDTH).setPosition(top.x, top.y, top.z);
       instanced.setMatrixAt(i, matrix);
     });
     instanced.instanceMatrix.needsUpdate = true;

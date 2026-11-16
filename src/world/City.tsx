@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { ROLES } from "../graph/role";
 import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
-import { buildingParts } from "./buildings";
+import { buildingParts, roofTop } from "./buildings";
 import { neonColor } from "./palette";
 import { FOG_PARS, HASH, OUTPUT, sharedUniforms } from "./shared";
 import { PING, pingFrom } from "./streamNet";
@@ -257,7 +257,9 @@ function buildCity(world: LoadedWorld): CityMesh {
     if (lot.landmark) {
       // A mast on the roof marks the buildings most of the project depends on.
       const side = Math.min(1.6, Math.max(0.7, Math.min(lot.w, lot.d) * 0.06));
-      add(lot.x + lot.w / 2, lot.z + lot.d / 2, side, side, lot.h, Math.max(10, lot.h * 0.22), 2);
+      // On the highest part, where the beams start: the middle of the lot may be a gap.
+      const top = roofTop(lot, building.complexity, building.role);
+      add(top.x, top.z, side, side, top.y, Math.max(10, lot.h * 0.22), 2);
     }
   }
 

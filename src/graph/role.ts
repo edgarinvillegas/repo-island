@@ -9,10 +9,10 @@ export type Role = (typeof ROLES)[number];
 export const ROLE_INFO: Record<Role, { name: string; shape: string }> = {
   code: { name: "Code", shape: "tower, stepped when complex" },
   entry: { name: "Entry point", shape: "spire on a wide base" },
-  api: { name: "API route", shape: "gate: two pillars and a link" },
+  api: { name: "API route", shape: "gate: two pillars and a link on one slab" },
   ui: { name: "UI", shape: "glass block with big panes" },
-  data: { name: "Data", shape: "four storage tanks" },
-  test: { name: "Test", shape: "core inside corner scaffolding" },
+  data: { name: "Data", shape: "four storage tanks on one slab" },
+  test: { name: "Test", shape: "core inside corner scaffolding on one slab" },
   docs: { name: "Docs", shape: "low stepped library" },
   config: { name: "Config", shape: "low bunker" },
   infra: { name: "Infrastructure", shape: "plant with chimneys" },
