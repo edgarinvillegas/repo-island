@@ -2,6 +2,7 @@
 // from the roof of the source to the roof of the target. This file holds the
 // geometry and the rules (which stream to ride, what a sonar ping reaches).
 // Pure functions; Streams.tsx draws them and PlayerRig.tsx rides them.
+import { roofTop } from "./buildings";
 import { linkedBuildings, otherEnd } from "../graph/connections";
 import type { Link, LinkKind, WorldModel } from "../graph/model";
 import { hashString, LAYOUT, type Lot, type WorldLayout } from "./layout";
@@ -183,8 +184,12 @@ export function buildStreams(model: WorldModel, layout: WorldLayout): StreamNetw
     const a = layout.lots.get(link.source);
     const b = layout.lots.get(link.target);
     if (!a || !b) continue;
-    const from = { x: a.x + a.w / 2, y: a.h, z: a.z + a.d / 2 };
-    const to = { x: b.x + b.w / 2, y: b.h, z: b.z + b.d / 2 };
+    // Each end sits on the building's highest roof, not the middle of its lot:
+    // for tanks, pillars or a scaffolded core the middle may be empty air.
+    const source = model.buildings.get(link.source)!;
+    const target = model.buildings.get(link.target)!;
+    const from = roofTop(a, source.complexity, source.role);
+    const to = roofTop(b, target.complexity, target.role);
     const flat = Math.hypot(to.x - from.x, to.z - from.z);
     // Long hauls climb higher. Between roofs of very different heights the
     // arc is steep enough to leave the source upwards and come down onto the

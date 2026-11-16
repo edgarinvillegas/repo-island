@@ -34,3 +34,18 @@ describe("up to the roof", () => {
     }
   });
 });
+
+describe("where beams start and end", () => {
+  it("sits every end on top of a part of its building, never in the air between parts", () => {
+    useGame.getState().openGraph("large", largeGraph(200));
+    const { world } = useGame.getState();
+    for (const stream of world!.streams.list) {
+      for (const [end, id] of [[stream.from, stream.link.source], [stream.to, stream.link.target]] as const) {
+        const building = world!.model.buildings.get(id)!;
+        const parts = buildingParts(world!.layout.lots.get(id)!, building.complexity, building.role);
+        const under = parts.filter((part) => Math.abs(end.x - part.cx) <= part.w / 2 && Math.abs(end.z - part.cz) <= part.d / 2);
+        expect(Math.max(...under.map((part) => part.y + part.h))).toBeCloseTo(end.y);
+      }
+    }
+  });
+});

@@ -59,10 +59,12 @@ const PICK_PIXELS = 26;
 /** Points sampled along each arc for picking. */
 const SAMPLES = 40;
 /**
- * The part of each arc next to the player's building is left out of the
- * picking: every beam starts there, so they are bunched together.
+ * Next to the player's building every beam is bunched together, so the part
+ * of each beam within this many pixels of its root on screen is left out of
+ * the picking. Measured on screen, not along the arc: a long, steep beam may
+ * leave the screen after a small part of its length.
  */
-const SKIP = 0.22;
+const ROOT_PIXELS = 34;
 
 /** Where the pointer is, and whether it is over the 3D view (not over a panel). */
 const pointer = { x: 0, y: 0, overView: false };
@@ -93,8 +95,9 @@ export function RideTagTracker({ world }: { world: LoadedWorld }) {
   const anchors = useMemo(
     () =>
       options.map((option): LabelAnchor => {
-        const lot = world.layout.lots.get(option.otherId)!;
-        return { id: String(option.stream), point: new THREE.Vector3(lot.x + lot.w / 2, lot.h + 3, lot.z + lot.d / 2) };
+        const stream = world.streams.list[option.stream];
+        const end = option.reverse ? stream.from : stream.to;
+        return { id: String(option.stream), point: new THREE.Vector3(end.x, end.y + 3, end.z) };
       }),
     [world, options],
   );
@@ -131,18 +134,21 @@ export function RideTagTracker({ world }: { world: LoadedWorld }) {
     for (const option of options) {
       const stream = world.streams.list[option.stream];
       // The player's building is the source of a "uses" beam and the target of a "used by" one.
-      const from = option.reverse ? 0 : SKIP;
-      const to = option.reverse ? 1 - SKIP : 1;
+      arcPoint(stream, option.reverse ? 1 : 0, sample).project(camera);
+      const rootVisible = sample.z < 1 && sample.z > -1;
+      const rootX = (sample.x * 0.5 + 0.5) * size.width;
+      const rootY = (-sample.y * 0.5 + 0.5) * size.height;
       let lastX = 0;
       let lastY = 0;
       let last = false;
       for (let i = 0; i <= SAMPLES; i++) {
-        arcPoint(stream, from + ((to - from) * i) / SAMPLES, sample).project(camera);
+        arcPoint(stream, i / SAMPLES, sample).project(camera);
         // Behind the camera the projection is meaningless.
         const visible = sample.z < 1 && sample.z > -1;
         const x = (sample.x * 0.5 + 0.5) * size.width;
         const y = (-sample.y * 0.5 + 0.5) * size.height;
-        if (visible && last) {
+        const nearRoot = rootVisible && Math.hypot(x - rootX, y - rootY) < ROOT_PIXELS;
+        if (visible && last && !nearRoot) {
           const distance = segmentDistance(px, py, lastX, lastY, x, y);
           if (distance < bestDistance) {
             bestDistance = distance;
