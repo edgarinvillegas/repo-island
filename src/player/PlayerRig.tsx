@@ -51,6 +51,8 @@ interface Flight {
   mode: "travel" | "ride";
   /** Ground point to turn towards on arrival. */
   face?: { x: number; z: number };
+  /** The flight is heading for a roof: one started before it lands keeps that level. */
+  roof?: boolean;
 }
 
 /** Coming this close to a building switches its lights on. */
@@ -402,8 +404,10 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       // Flying somewhere from indoors starts at the building's door.
       if (r.inside) useGame.getState().leave();
       const b = colliders.bounds;
-      const x = clamp(request.x, b.x, b.x + b.w);
-      const z = clamp(request.z, b.z, b.z + b.d);
+      // A flight keeps its level, like a ride: started on a roof, it lands on the target's roof.
+      const toRoof = request.roofX !== undefined && request.roofZ !== undefined && (onRoof(r) || r.flight?.roof === true);
+      const x = clamp(toRoof ? request.roofX! : request.x, b.x, b.x + b.w);
+      const z = clamp(toRoof ? request.roofZ! : request.z, b.z, b.z + b.d);
       const from = { x: r.player.x, y: r.player.y, z: r.player.z };
       const to = { x, y: groundAt(colliders, x, z, MOVE.radius), z };
       r.flight = {
@@ -411,10 +415,12 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
         duration: travelDuration(from, to),
         elapsed: 0,
         mode: "travel",
+        roof: toRoof,
       };
       r.wantDistance = Math.min(r.wantDistance, CAMERA.streetDistance * 1.5);
       r.intro = false;
-      if (request.lookX !== undefined && request.lookZ !== undefined) {
+      // On a roof there is no wall to face: the view stays along the flight.
+      if (!toRoof && request.lookX !== undefined && request.lookZ !== undefined) {
         r.yawGoal = yawToward(x, z, request.lookX, request.lookZ);
         r.pitch = CAMERA.defaultPitch;
       }

@@ -2,6 +2,7 @@
 // each step while the player is flown from stop to stop.
 import { SCORE } from "../game/missions/play";
 import { useGame, type LoadedWorld } from "../game/store";
+import { Clue } from "./Missions";
 import { tourLength } from "../game/tour";
 
 export function TourCard({ world }: { world: LoadedWorld }) {
@@ -109,7 +110,11 @@ export function TourCard({ world }: { world: LoadedWorld }) {
         <section className="checkpoint" aria-label="Question">
           <p className="kicker">Question · {SCORE.checkpoint} points</p>
           <h3>{question.question}</h3>
-          {question.clue && <blockquote>{question.clue}</blockquote>}
+          {question.clue && (
+            <blockquote>
+              <Clue text={question.clue} />
+            </blockquote>
+          )}
           <ol className="options">
             {question.options.map((id, index) => (
               <li key={id}>

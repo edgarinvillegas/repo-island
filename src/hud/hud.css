@@ -2548,3 +2548,15 @@ kbd {
 .inside-card li[style] {
   border-left-color: var(--neon);
 }
+
+/* Where a clue had the file's name. */
+.blank {
+  padding: 0 6px;
+  font-size: 0.8em;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  color: #c9a6ff;
+  white-space: nowrap;
+  border: 1px dashed rgba(201, 166, 255, 0.7);
+  border-radius: 5px;
+}

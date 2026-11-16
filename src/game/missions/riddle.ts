@@ -15,7 +15,8 @@ export const RIDDLE = {
   pool: 10,
 };
 
-export const BLANK = "▢▢▢";
+/** Stands where the name was. Plain underscores, so it reads as a blank in any font; the HUD draws it as a chip. */
+export const BLANK = "_____";
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

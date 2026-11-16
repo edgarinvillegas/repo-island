@@ -109,6 +109,12 @@ export interface TravelRequest {
   /** Ground point to face on arrival. */
   lookX?: number;
   lookZ?: number;
+  /**
+   * Where to land instead when the flight starts from a roof: the top of the
+   * target's roof. A flight keeps its level, like a ride.
+   */
+  roofX?: number;
+  roofZ?: number;
 }
 
 /** A request to zoom the view. Infinity means the satellite view. */
@@ -189,7 +195,7 @@ interface GameState {
   /** Inspects a building: marks it as the waypoint, opens its details and pings it. */
   select(buildingId: string | null): void;
   hover(buildingId: string | null): void;
-  /** Flies the player to the street in front of a building. */
+  /** Flies the player to a building: the street in front of it, or its roof when starting from a roof. */
   goToBuilding(buildingId: string): void;
   /** Flies the player onto the highest roof of a building. */
   toRoof(buildingId: string): void;
@@ -317,6 +323,20 @@ function travelTo(buildingId: string): TravelRequest | null {
   return { seq: ++seq, x, z: lot.z - LAYOUT.alley / 2, lookX: x, lookZ: lot.z + lot.d / 2 };
 }
 
+/**
+ * A flight to a building that keeps the player's level: to the street in
+ * front of it, or onto its roof when the player is standing on one.
+ */
+function flightTo(buildingId: string): TravelRequest | null {
+  const travel = travelTo(buildingId);
+  const world = useGame.getState().world;
+  const building = world?.model.buildings.get(buildingId);
+  const lot = world?.layout.lots.get(buildingId);
+  if (!travel || !building || !lot) return travel;
+  const top = roofTop(lot, building.complexity, building.role);
+  return { ...travel, roofX: top.x, roofZ: top.z };
+}
+
 /** Sets the mission being played, and the marks the city shows for it. */
 function setPlay(play: Play | null): void {
   const mission = play ? useGame.getState().world?.missions.byId.get(play.missionId) : undefined;
@@ -367,7 +387,7 @@ function flyToStop(at: TourPosition): void {
   const stop = step.stops[at.stop];
   save = markTourStep(save, at.step);
   persist(save);
-  const travel = stop ? travelTo(stop.buildingId) : null;
+  const travel = stop ? flightTo(stop.buildingId) : null;
   // The stop is inspected, so its beams and name tags show on arrival.
   if (stop && useGame.getState().selectedId !== stop.buildingId) useGame.getState().select(stop.buildingId);
   useGame.setState(travel ? { tourAt: at, travel, checkpoint: null } : { tourAt: at, checkpoint: null });
@@ -798,7 +818,7 @@ export const useGame = create<GameState>((set, get) => ({
   },
 
   goToBuilding(buildingId) {
-    const travel = travelTo(buildingId);
+    const travel = flightTo(buildingId);
     if (!travel) return;
     if (get().selectedId !== buildingId) get().select(buildingId);
     set({ travel });

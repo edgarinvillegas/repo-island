@@ -53,7 +53,7 @@ On foot and in the air:
 - Space: jump. Space again in the air: double jump. Hold Space: jetpack.
 - Let go of Space high up and the glider opens; at the very top it hovers. C or Ctrl: drop fast instead (only does something in the air).
 - Click a building: inspect it. The same click captures the mouse to look around (Esc frees it); from then on a click, or F at any time, inspects the building under the dot in the centre of the screen. Its links light up; name tags show where the main ones are. Or drag to look, Q/E to turn.
-- G: fly to the inspected building. `/`: search files, functions and districts, Enter to fly there.
+- G: fly to the inspected building. Any flight to a building (G, search, the file tree, the tour, a mission) keeps your level like a ride does: from a roof you land on its roof, otherwise on the street in front of it. `/`: search files, functions and districts, Enter to fly there.
 - T: list the streams to ride from the building you are at, or the inspected one. 1 to 9: ride one; or point at a beam (the dot, with the mouse captured) and click. T again: close the list.
 - R: up onto the roof of the building you are at (or the inspected one); on a roof, back down to the street.
 - V: read the code of the inspected building (this lights it fully). B: the file tree.

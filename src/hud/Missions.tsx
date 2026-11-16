@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { districtComplete, districtProgress, usesGraph, type Mission, type MissionKind } from "../game/missions";
 import { breakPath } from "../game/missions/blast";
 import { flowTrail, riddleHints, riddleWorth, SCORE, type BlastPlay, type FlowPlay, type RiddlePlay } from "../game/missions/play";
+import { BLANK } from "../game/missions/riddle";
 import { totalScore } from "../game/progress";
 import { useGame, type LoadedWorld } from "../game/store";
 import { MARK_COLORS, neonColor } from "../world/palette";
@@ -15,6 +16,25 @@ const KIND_ABOUT: Record<MissionKind, string> = {
   blast: "A file is deleted. Tag every building that stops working, then reveal.",
 };
 const KINDS: MissionKind[] = ["flow", "riddle", "blast"];
+
+/** A clue with each blanked-out name drawn as a "name hidden" chip, not as odd characters. */
+export function Clue({ text }: { text: string }) {
+  const parts = text.split(BLANK);
+  return (
+    <>
+      {parts.map((part, index) => (
+        <span key={index}>
+          {index > 0 && (
+            <i className="blank" title="The file's name is hidden here">
+              name hidden
+            </i>
+          )}
+          {part}
+        </span>
+      ))}
+    </>
+  );
+}
 
 const label = (world: LoadedWorld, id: string) => world.model.buildings.get(id)?.label ?? id;
 
@@ -152,7 +172,7 @@ export function MissionBoard({ world }: { world: LoadedWorld }) {
                         <small>
                           {mission.kind === "flow" && `${mission.hops.length} hops`}
                           {mission.kind === "blast" && `${mission.breaks.length} break`}
-                          {mission.kind === "riddle" && mission.clue.slice(0, 46) + (mission.clue.length > 46 ? "…" : "")}
+                          {mission.kind === "riddle" && mission.clue.split(BLANK).join("…").slice(0, 46) + (mission.clue.length > 46 ? "…" : "")}
                         </small>
                         <em>{playing === mission.id ? "playing" : score !== undefined ? `✓ ${score}` : "start"}</em>
                       </button>
@@ -280,7 +300,9 @@ function RiddleCard({ world, mission, play }: { world: LoadedWorld; mission: Ext
     <>
       <p className="kicker">Riddle · {play.done ? "solved" : `worth ${riddleWorth(play)}`}</p>
       <h2>Which file is this?</h2>
-      <blockquote>{mission.clue}</blockquote>
+      <blockquote>
+        <Clue text={mission.clue} />
+      </blockquote>
       {hints.map((hint) => (
         <p key={hint} className="hint">
           {hint}
