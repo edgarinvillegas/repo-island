@@ -1,13 +1,15 @@
 // Uniforms and shader snippets shared by every world material, so fog and
 // time stay in step across the city, the ground and the beacons.
 import * as THREE from "three";
-import { SKY } from "./palette";
+import { paletteTheme, SKY } from "./palette";
 
 export const sharedUniforms = {
   uTime: { value: 0 },
   uFogColor: { value: new THREE.Color(SKY.fog) },
   /** Set per frame by the camera rig: thinner haze the higher the view. */
   uFogDensity: { value: 0.0005 },
+  /** 1 in the sunny look, 0 in the neon one: how glowing overlays are drawn. */
+  uDay: { value: 0 },
   // Daylight, set from the time of day (see day/sun.ts). All colours are linear light.
   /** Unit vector towards the sun. */
   uSunDir: { value: new THREE.Vector3(0.5, 0.5, 0.5).normalize() },
@@ -34,6 +36,21 @@ export const FOG_PARS = /* glsl */ `
     float d = distance(cameraPosition, worldPos) * uFogDensity;
     // Clamped so one stray pixel can never flood the bloom pass.
     return mix(uFogColor, clamp(color, 0.0, 8.0), exp(-d * d));
+  }
+`;
+
+/**
+ * Beams, rings and other things made of light. At night they add their light
+ * to what is behind them; against a bright sky that would not show, so by day
+ * they are painted over it instead.
+ */
+export const overlayBlending = (): THREE.Blending => (paletteTheme() === "city" ? THREE.NormalBlending : THREE.AdditiveBlending);
+
+/** GLSL: overlay(hue, strength) gives the fragment colour of such a thing, for either look. */
+export const OVERLAY = /* glsl */ `
+  uniform float uDay;
+  vec4 overlay(vec3 hue, float strength) {
+    return uDay > 0.5 ? vec4(hue * 1.45, clamp(strength, 0.0, 1.0) * 0.92) : vec4(hue * strength, 1.0);
   }
 `;
 

@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
 import { flowVisibility } from "./flowNet";
-import { OUTPUT, sharedUniforms } from "./shared";
+import { OUTPUT, OVERLAY, overlayBlending, sharedUniforms } from "./shared";
 
 const SEGMENTS = 48;
 
@@ -58,6 +58,7 @@ const fragmentShader = /* glsl */ `
   varying vec3 vColor;
   varying float vShown;
   varying float vLength;
+  ${OVERLAY}
 
   void main() {
     float across = 1.0 - abs(vSide);
@@ -66,7 +67,7 @@ const fragmentShader = /* glsl */ `
     float ends = smoothstep(0.0, 0.06, vT) * smoothstep(1.0, 0.94, vT);
     float strength = (0.28 + 0.9 * dash) * (0.35 + 0.65 * across) * ends * vShown * uMap;
     if (strength < 0.004) discard;
-    gl_FragColor = vec4(mix(vColor, vec3(1.0), 0.15 * dash) * strength, 1.0);
+    gl_FragColor = overlay(mix(vColor, vec3(1.0), 0.15 * dash), strength * mix(1.0, 1.3, uDay));
     ${OUTPUT}
   }
 `;
@@ -113,9 +114,9 @@ export function DistrictFlows({ world }: { world: LoadedWorld }) {
     const material = new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,
-      uniforms: { uTime: sharedUniforms.uTime, uMap: { value: 0 } },
+      uniforms: { uTime: sharedUniforms.uTime, uDay: sharedUniforms.uDay, uMap: { value: 0 } },
       transparent: true,
-      blending: THREE.AdditiveBlending,
+      blending: overlayBlending(),
       depthWrite: false,
       side: THREE.DoubleSide,
     });

@@ -61,6 +61,30 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
+/** Sun and sky as lights, for the few things drawn with stock materials (the penguin). */
+export function DayLights() {
+  const sun = useMemo(() => new THREE.DirectionalLight(), []);
+  const sky = useMemo(() => new THREE.HemisphereLight(), []);
+  useFrame(() => {
+    const u = sharedUniforms;
+    sun.position.copy(u.uSunDir.value).multiplyScalar(100);
+    // Stock materials divide by pi; the daylight shaders do not.
+    sun.color.copy(u.uSunColor.value);
+    sun.intensity = Math.PI;
+    sky.color.copy(u.uAmbient.value);
+    const bounce = u.uSunColor.value;
+    const air = u.uAmbient.value;
+    sky.groundColor.setRGB(bounce.r * 0.16 + air.r * 0.3, bounce.g * 0.16 + air.g * 0.3, bounce.b * 0.16 + air.b * 0.3);
+    sky.intensity = Math.PI;
+  });
+  return (
+    <>
+      <primitive object={sun} />
+      <primitive object={sky} />
+    </>
+  );
+}
+
 export function DaySky() {
   const material = useMemo(
     () =>

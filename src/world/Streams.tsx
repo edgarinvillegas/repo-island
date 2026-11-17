@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
 import { LINK_COLORS } from "./palette";
-import { OUTPUT, sharedUniforms } from "./shared";
+import { OUTPUT, OVERLAY, overlayBlending, sharedUniforms } from "./shared";
 import { rideOptionsOf } from "./RideTags";
 import { beamStreams, PING, pingFrom } from "./streamNet";
 
@@ -88,6 +88,7 @@ const fragmentShader = /* glsl */ `
   varying float vGlow;
   varying float vAmbient;
   varying float vFog;
+  ${OVERLAY}
 
   void main() {
     float len = vShape.y;
@@ -107,9 +108,11 @@ const fragmentShader = /* glsl */ `
     float strength = (pulse * 1.2 + line) * across * ends;
     if (strength < 0.004) discard;
     vec3 hue = mix(vColor, vFocusColor, step(0.01, vGlow));
-    vec3 color = mix(hue, vec3(1.0), 0.35 * pulse + 0.2 * vGlow * flow) * strength;
+    vec3 color = mix(hue, vec3(1.0), 0.35 * pulse + 0.2 * vGlow * flow);
     float d = vFog * uFogDensity;
-    gl_FragColor = vec4(color * exp(-d * d), 1.0);
+    // By day a dark edge keeps the ribbon apart from a pale wall or the sky.
+    color *= mix(1.0, smoothstep(0.0, 0.45, across) * 0.75 + 0.25, uDay);
+    gl_FragColor = overlay(color, strength * exp(-d * d) * mix(1.0, 1.5, uDay));
     ${OUTPUT}
   }
 `;
@@ -169,12 +172,13 @@ function buildMesh(world: LoadedWorld): StreamMesh {
     uniforms: {
       uTime: sharedUniforms.uTime,
       uFogDensity: sharedUniforms.uFogDensity,
+      uDay: sharedUniforms.uDay,
       uPlayer: { value: new THREE.Vector3() },
       uMap: { value: 0 },
       uFocus: { value: 0 },
     },
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    blending: overlayBlending(),
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -289,6 +293,7 @@ const ringFragment = /* glsl */ `
   uniform float uReach;
   uniform vec2 uCentre;
   varying vec3 vWorld;
+  ${OVERLAY}
 
   void main() {
     float age = uTime - uStart;
@@ -301,7 +306,7 @@ const ringFragment = /* glsl */ `
     float life = 1.0 - smoothstep(uReach * 0.85, uReach * 1.15 + 40.0, radius);
     float strength = (ring + wake) * life * step(0.0, age);
     if (strength < 0.01) discard;
-    gl_FragColor = vec4(vec3(0.55, 0.95, 1.0) * strength * 1.6, 1.0);
+    gl_FragColor = overlay(mix(vec3(0.55, 0.95, 1.0) * 1.6, vec3(0.2, 0.8, 1.0), uDay), strength);
     ${OUTPUT}
   }
 `;
@@ -321,9 +326,10 @@ export function PingRing({ world }: { world: LoadedWorld }) {
         uSpeed: { value: PING.speed },
         uReach: { value: 0 },
         uCentre: { value: new THREE.Vector2() },
+        uDay: sharedUniforms.uDay,
       },
       transparent: true,
-      blending: THREE.AdditiveBlending,
+      blending: overlayBlending(),
       depthWrite: false,
     });
     const plane = new THREE.Mesh(geometry, material);

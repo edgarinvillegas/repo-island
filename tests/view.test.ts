@@ -171,3 +171,69 @@ describe("camera", () => {
     expect(forward.z).toBeCloseTo(0);
   });
 });
+
+describe("the sunny look", () => {
+  it("has the sun up in the afternoon and down at night", async () => {
+    const { sunAt, TIMES } = await import("../src/world/day/sun");
+    const afternoon = sunAt(TIMES.afternoon);
+    expect(afternoon.night).toBe(0);
+    expect(afternoon.dir[1]).toBeGreaterThan(0.3);
+    expect(Math.hypot(...afternoon.dir)).toBeCloseTo(1);
+    expect(sunAt(TIMES.night).night).toBe(1);
+    // The light above the horizon at every hour: the moon takes over from the sun.
+    for (let hour = 0; hour < 24; hour += 0.5) expect(sunAt(hour).dir[1]).toBeGreaterThan(0);
+    expect(sunAt(24 + TIMES.midday)).toEqual(sunAt(TIMES.midday));
+    // Midday is brighter than sunset, and sunset warmer.
+    const midday = sunAt(TIMES.midday);
+    const sunset = sunAt(TIMES.sunset);
+    expect(midday.sun[2]).toBeGreaterThan(sunset.sun[2]);
+    expect(sunset.sun[0] / sunset.sun[2]).toBeGreaterThan(midday.sun[0] / midday.sun[2]);
+  });
+
+  it("has twelve district colours of its own, and switches every colour at once", async () => {
+    const palette = await import("../src/world/palette");
+    expect(new Set(palette.CITY).size).toBe(12);
+    expect(new Set(palette.NEON).size).toBe(12);
+    const neon = { hue: palette.districtHue(3), out: palette.LINK_COLORS.out, hit: palette.MARK_COLORS.hit };
+    palette.setPaletteTheme("city");
+    expect(palette.districtHue(3)).toBe(palette.CITY[3]);
+    expect(palette.districtHue(15)).toBe(palette.CITY[3]);
+    expect(palette.LINK_COLORS.out).not.toBe(neon.out);
+    expect(palette.MARK_COLORS.hit).not.toBe(neon.hit);
+    palette.setPaletteTheme("neon");
+    expect({ hue: palette.districtHue(3), out: palette.LINK_COLORS.out, hit: palette.MARK_COLORS.hit }).toEqual(neon);
+  });
+
+  it("puts trees, lamps and roof boxes in the same places every time, clear of roads and buildings", async () => {
+    const { placeProps } = await import("../src/world/day/propPlan");
+    const { layoutWorld } = await import("../src/world/layout");
+    const { buildModel } = await import("../src/graph/model");
+    const { parseGraph } = await import("../src/graph/load");
+    const fixtures = await import("./fixtures");
+    for (const graph of [fixtures.codebaseGraph, fixtures.largeGraph(), fixtures.tinyGraph, fixtures.knowledgeGraph]) {
+      const model = buildModel(parseGraph(graph, "w").graph);
+      const layout = layoutWorld(model);
+      const of = (id: string) => model.buildings.get(id)!;
+      const props = placeProps(layout, of);
+      expect(placeProps(layout, of)).toEqual(props);
+      const lots = [...layout.lots.values()];
+      const blocks = layout.districts.flatMap((d) => d.blocks.map((b) => b.rect));
+      const inside = (x: number, z: number, r: { x: number; z: number; w: number; d: number }) => x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d;
+      const b = layout.bounds;
+      for (const p of [...props.trees, ...props.lamps]) {
+        // Never inside a building.
+        expect(lots.some((lot) => inside(p.x, p.z, lot))).toBe(false);
+        // On a block's pavement, or out in the park beyond the outer avenue: never on a road.
+        const onPavement = blocks.some((r) => inside(p.x, p.z, r));
+        const inPark = !inside(p.x, p.z, { x: b.x - 28, z: b.z - 28, w: b.w + 56, d: b.d + 56 });
+        expect(onPavement || inPark).toBe(true);
+      }
+      for (const box of props.roofBoxes) {
+        const lot = lots.find((l) => inside(box.x, box.z, l));
+        expect(lot).toBeDefined();
+        expect(box.y).toBeGreaterThan(0);
+        expect(box.y).toBeLessThanOrEqual(lot!.h + 1e-6);
+      }
+    }
+  });
+});

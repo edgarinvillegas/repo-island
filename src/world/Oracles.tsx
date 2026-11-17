@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { useAi } from "../game/ai/store";
 import type { LoadedWorld } from "../game/store";
 import { LAYOUT } from "./layout";
-import { sharedUniforms } from "./shared";
+import { overlayBlending, sharedUniforms } from "./shared";
 
 const GLOW = "#c9a6ff";
 const CORE = "#fff4d6";
@@ -39,7 +39,7 @@ export function Oracles({ world }: { world: LoadedWorld }) {
         color: GLOW,
         transparent: true,
         opacity: 0.18,
-        blending: THREE.AdditiveBlending,
+        blending: overlayBlending(),
         depthWrite: false,
         side: THREE.DoubleSide,
         toneMapped: false,

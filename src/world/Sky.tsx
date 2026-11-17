@@ -5,7 +5,7 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { LoadedWorld } from "../game/store";
 import { districtHue, SKY } from "./palette";
-import { FOG_PARS, HASH, OUTPUT, sharedUniforms } from "./shared";
+import { FOG_PARS, HASH, OUTPUT, OVERLAY, overlayBlending, sharedUniforms } from "./shared";
 
 const skyVertex = /* glsl */ `
   varying vec3 vDir;
@@ -91,13 +91,14 @@ const beaconFragment = /* glsl */ `
   varying vec3 vWorld;
   varying float vHeight;
   ${FOG_PARS}
+  ${OVERLAY}
   void main() {
     float fade = pow(clamp(1.0 - vHeight, 0.0, 1.0), 1.6);
     float pulse = 0.8 + 0.2 * sin(uTime * 2.5 + vWorld.x * 0.05);
-    vec3 color = mix(vColor, vec3(1.0), 0.45) * fade * pulse * 1.4;
-    // Additive: fog only dims it.
+    vec3 color = mix(vColor, vec3(1.0), 0.45);
+    // Fog only dims it. By day it is a faint column, not a light.
     float d = distance(cameraPosition, vWorld) * uFogDensity;
-    gl_FragColor = vec4(color * exp(-d * d), 1.0);
+    gl_FragColor = overlay(color, fade * pulse * exp(-d * d) * mix(1.4, 0.5, uDay));
     ${OUTPUT}
   }
 `;
@@ -122,7 +123,7 @@ export function Beacons({ world }: { world: LoadedWorld }) {
       fragmentShader: beaconFragment,
       uniforms: sharedUniforms,
       transparent: true,
-      blending: THREE.AdditiveBlending,
+      blending: overlayBlending(),
       depthWrite: false,
     });
     const instanced = new THREE.InstancedMesh(geometry, material, lots.length);

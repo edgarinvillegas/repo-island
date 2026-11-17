@@ -7,7 +7,8 @@ import { CAMERA } from "../player/camera";
 import { Character, Waypoint } from "../player/Character";
 import { PlayerRig } from "../player/PlayerRig";
 import { City } from "./City";
-import { DaySky } from "./day/DaySky";
+import { DayLights, DaySky } from "./day/DaySky";
+import { DayProps } from "./day/DayProps";
 import { DayStreets } from "./day/DayStreets";
 import { SunShadows } from "./day/Shadows";
 import { DistrictFlows } from "./DistrictFlows";
@@ -81,11 +82,13 @@ export function Scene({ world }: { world: LoadedWorld }) {
       <PlayerRig world={world} />
       {day ? <DaySky /> : <Sky />}
       {day && <SunShadows world={world} />}
+      {theme === "city" && <DayLights />}
       {/* The city stays loaded while the player is indoors, only hidden. */}
       {/* Keyed by the look: every material is built for one of them. */}
       <group key={theme} visible={!interior}>
         {theme === "city" ? <DayStreets world={world} /> : <Streets world={world} />}
         <City world={world} />
+        {theme === "city" && <DayProps world={world} />}
         <Signs world={world} />
         <Beacons world={world} />
         <PingRing world={world} />
@@ -96,7 +99,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
         <Oracles world={world} />
       </group>
       {interior && <Interior world={world} plan={interior} />}
-      <Character />
+      <Character key={`penguin-${theme}`} />
       <LabelTracker world={world} />
       <LinkLabelTracker world={world} />
       <RideTagTracker world={world} />

@@ -3,8 +3,11 @@
 // its belly when it sprints and spreads its flippers to glide. Far out, where
 // it would be a speck, a beam of light marks the spot instead.
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { CASTER_LAYER } from "../world/day/shadow";
+import { paletteTheme } from "../world/palette";
+import { overlayBlending } from "../world/shared";
 import { live } from "./live";
 
 const FEATHERS = "#1b2350";
@@ -35,9 +38,18 @@ export function Character() {
   // Unit box standing on its base, so scaling stretches it upwards.
   const beamGeometry = useMemo(() => new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), []);
   const ball = useMemo(() => new THREE.SphereGeometry(0.5, 20, 14), []);
-  const feathers = useMemo(() => new THREE.MeshBasicMaterial({ color: FEATHERS }), []);
-  const belly = useMemo(() => new THREE.MeshBasicMaterial({ color: BELLY }), []);
-  const beak = useMemo(() => new THREE.MeshBasicMaterial({ color: BEAK, toneMapped: false }), []);
+  // By day the penguin is lit by the sun (see DayLights); at night it is its own flat colours.
+  const day = paletteTheme() === "city";
+  const feathers = useMemo(() => (day ? new THREE.MeshLambertMaterial({ color: "#2a3468" }) : new THREE.MeshBasicMaterial({ color: FEATHERS })), [day]);
+  const belly = useMemo(() => (day ? new THREE.MeshLambertMaterial({ color: "#e4e9f2" }) : new THREE.MeshBasicMaterial({ color: BELLY })), [day]);
+  const beak = useMemo(() => (day ? new THREE.MeshLambertMaterial({ color: "#f08a1c" }) : new THREE.MeshBasicMaterial({ color: BEAK, toneMapped: false })), [day]);
+  // The solid parts of the body cast a shadow.
+  useEffect(() => {
+    body.current?.traverse((part) => {
+      const material = (part as THREE.Mesh).material as THREE.Material | undefined;
+      if (material && !material.transparent) part.layers.enable(CASTER_LAYER);
+    });
+  }, []);
   const trim = useMemo(() => new THREE.MeshBasicMaterial({ color: TRIM, toneMapped: false }), []);
   const glow = useMemo(
     () =>
@@ -45,7 +57,7 @@ export function Character() {
         color: FLAME,
         toneMapped: false,
         transparent: true,
-        blending: THREE.AdditiveBlending,
+        blending: overlayBlending(),
         depthWrite: false,
       }),
     [],
@@ -57,7 +69,7 @@ export function Character() {
         toneMapped: false,
         transparent: true,
         opacity: 0.5,
-        blending: THREE.AdditiveBlending,
+        blending: overlayBlending(),
         depthWrite: false,
         side: THREE.DoubleSide,
       }),
@@ -221,7 +233,7 @@ export function Character() {
           color="#ffffff"
           toneMapped={false}
           transparent
-          blending={THREE.AdditiveBlending}
+          blending={overlayBlending()}
           depthWrite={false}
           depthTest={false}
         />
@@ -259,7 +271,7 @@ export function Waypoint({
         toneMapped={false}
         transparent
         opacity={opacity}
-        blending={THREE.AdditiveBlending}
+        blending={overlayBlending()}
         depthWrite={false}
       />
     </mesh>

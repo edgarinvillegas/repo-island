@@ -35,10 +35,21 @@ export const dayFragmentShader = /* glsl */ `
     return a.x * a.y;
   }
 
-  /** What a window mirrors: the sky, or the street below the horizon. */
+  /** What a window mirrors: the sky with its clouds, the buildings across the street, the street. */
   vec3 mirrored(vec3 r) {
-    vec3 street = (uSunColor * 0.22 + uAmbient * 0.5) * vec3(0.4, 0.4, 0.43);
-    return mix(street, skyColor(normalize(vec3(r.x, max(r.y, 0.0), r.z))), smoothstep(-0.1, 0.12, r.y));
+    vec3 sky = skyColor(normalize(vec3(r.x, max(r.y, 0.0), r.z)));
+    // Clouds, coarser than the real ones: a mirror this small shows no more.
+    vec2 p = (cameraPosition.xz + r.xz / max(r.y, 0.06) * CLOUD_HEIGHT) / CLOUD_SCALE + vec2(uTime * 0.0042, uTime * 0.0017);
+    float cover = smoothstep(0.5, 0.82, vnoise(p) * 0.55 + vnoise(p * 2.03 + 17.3) * 0.3 + vnoise(p * 4.1 + 5.0) * 0.15 + 0.45 * vnoise(p * 0.27 + 31.0) - 0.2);
+    sky = mix(sky, uSunColor * 0.7 + uAmbient * 0.6, cover * 0.85 * smoothstep(0.0, 0.15, r.y));
+    // A skyline of other buildings, lower or higher by direction.
+    float turn = atan(r.z, r.x);
+    float block = hash21(vec2(floor(turn * 7.0), 3.0));
+    float tower = 0.03 + 0.42 * block * hash21(vec2(floor(turn * 19.0), 7.0));
+    vec3 facade = (uSunColor * 0.4 * step(0.5, block) + uAmbient * 0.75) * vec3(0.5, 0.48, 0.46) * (0.6 + 0.7 * hash21(vec2(floor(turn * 19.0), 11.0)));
+    vec3 street = (uSunColor * 0.22 + uAmbient * 0.5) * vec3(0.3, 0.3, 0.32);
+    vec3 above = mix(facade, sky, smoothstep(tower - 0.012, tower + 0.012, r.y));
+    return mix(street, above, smoothstep(-0.05, 0.0, r.y));
   }
 
   void main() {
@@ -63,6 +74,8 @@ export const dayFragmentShader = /* glsl */ `
     float glass = 0.0;
     vec3 glassTint = vec3(1.0);
     float blinds = 0.0;
+    /** How much of a mirror the glass is, seen straight on. */
+    float mirror = 0.4;
     vec2 paneId = vec2(0.0);
     /** Sky a surface sees: less in corners and at the foot of a wall. */
     float open = 1.0;
@@ -200,8 +213,8 @@ export const dayFragmentShader = /* glsl */ `
       // Role marks, painted.
       float fineMarks = 1.0 - smoothstep(0.2, 0.9, fwidth(u) + fwidth(y));
       if (isConfig || isInfra) {
-        float stripe = step(0.5, fract((u + y) / 1.6));
-        wall = mix(wall, mix(vec3(0.95, 0.72, 0.1), vec3(0.1), stripe), (1.0 - smoothstep(1.5, 1.6, y)) * fineMarks);
+        float stripe = step(0.5, fract((u + y) / 0.9));
+        wall = mix(wall, mix(vec3(0.9, 0.68, 0.1), vec3(0.14), stripe), (1.0 - smoothstep(0.85, 0.9, y)) * fineMarks);
       }
       if (isTest) {
         // Scaffolding: tubes crossing the front.
@@ -242,8 +255,9 @@ export const dayFragmentShader = /* glsl */ `
       albedo = mix(clay * (1.0 - 0.05 * pane - 0.04 * ledge), mix(grey, wall, paint), detail);
       glass = pane * detail;
       paneId = cell + seed * 97.0 + face;
-      glassTint = mix(vec3(0.9, 0.95, 1.0), mix(vec3(1.0), hue, curtain ? 0.4 : 0.12), paint);
-      blinds = step(0.62, hash21(paneId + 3.7)) * (curtain ? 0.4 : 1.0);
+      glassTint = mix(vec3(0.9, 0.95, 1.0), mix(vec3(1.0), hue, curtain ? 0.28 : 0.1), paint);
+      blinds = step(0.62, hash21(paneId + 3.7)) * (curtain ? 0.25 : 1.0);
+      mirror = curtain ? 0.7 : 0.4;
       // Less sky reaches the foot of a wall and the underside of a ledge.
       open = mix(0.6, 1.0, smoothstep(0.0, 7.0, y));
       outline = cornice;
@@ -259,9 +273,9 @@ export const dayFragmentShader = /* glsl */ `
       vec3 r = reflect(V, normalize(N + tilt));
       float fresnel = 0.1 + 0.9 * pow(1.0 - max(dot(-V, N), 0.0), 5.0);
       // Inside: dark rooms, some with blinds drawn.
-      vec3 room = mix(vec3(0.035, 0.045, 0.055), vec3(0.62, 0.6, 0.55) * (0.6 + 0.4 * hash21(paneId + 5.0)), blinds);
+      vec3 room = mix(vec3(0.03, 0.04, 0.05), vec3(0.62, 0.6, 0.55) * (0.6 + 0.4 * hash21(paneId + 5.0)), blinds);
       room = dayLight(room, N, sunlit * 0.7, 0.8);
-      vec3 pane = mix(room, mirrored(r) * glassTint, clamp(fresnel + 0.34, 0.0, 1.0) * (1.0 - 0.5 * blinds));
+      vec3 pane = mix(room, mirrored(r) * glassTint, clamp(fresnel + mirror, 0.0, 1.0) * (1.0 - 0.5 * blinds));
       // The sun itself, flashing off the panes that face it.
       pane += uSunColor * pow(max(dot(r, uSunDir), 0.0), 220.0) * 7.0 * sunlit;
       // At night an understood building has people in.
