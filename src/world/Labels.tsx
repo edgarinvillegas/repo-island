@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { districtComplete, districtProgress } from "../game/missions";
 import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
-import { neonColor } from "./palette";
+import { districtHue } from "./palette";
 
 interface DistrictLabel {
   id: string;
@@ -31,7 +31,7 @@ function districtLabels(world: LoadedWorld): DistrictLabel[] {
       id: district.id,
       name: district.name,
       count: counts.get(district.id) ?? 0,
-      color: neonColor(district.colorIndex),
+      color: districtHue(district.colorIndex),
       position: new THREE.Vector3(rect.x + rect.w / 2, roof + 30, rect.z + rect.d / 2),
     };
   });
@@ -55,7 +55,7 @@ function blockLabels(world: LoadedWorld): BlockLabel[] {
       return {
         id: block.id,
         name: block.name,
-        color: neonColor(district.colorIndex),
+        color: districtHue(district.colorIndex),
         position: new THREE.Vector3(rect.x + rect.w / 2, roof + 6, rect.z + rect.d / 2),
       };
     }),

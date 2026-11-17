@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { buildFileTree, foldersTo, type TreeFolder, type TreeNode } from "../graph/fileTree";
 import { ROLE_INFO } from "../graph/role";
 import { useGame, type LoadedWorld } from "../game/store";
-import { neonColor } from "../world/palette";
+import { districtHue } from "../world/palette";
 
 function Folder({
   world,
@@ -68,7 +68,7 @@ function Node(props: {
       <button
         type="button"
         className={`tree-file${selected ? " selected" : ""}${lit ? " lit" : seen ? " seen" : ""}`}
-        style={{ paddingLeft: 8 + depth * 12, "--neon": neonColor(district?.colorIndex ?? 0) } as React.CSSProperties}
+        style={{ paddingLeft: 8 + depth * 12, "--neon": districtHue(district?.colorIndex ?? 0) } as React.CSSProperties}
         title={`${ROLE_INFO[building.role].name} · ${district?.name ?? ""}. Double-click to fly there.`}
         data-building={node.buildingId}
         onClick={() => useGame.getState().select(node.buildingId)}

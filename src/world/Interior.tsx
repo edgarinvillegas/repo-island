@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { lessonRoomOf, useAi } from "../game/ai/store";
 import { useGame, type LoadedWorld } from "../game/store";
 import { INTERIOR, padLinks, surfaceAt, type InteriorPlan, type Pad } from "./interiorPlan";
-import { LINK_COLORS, neonColor } from "./palette";
+import { LINK_COLORS, districtHue } from "./palette";
 import { FOG_PARS, OUTPUT, sharedUniforms } from "./shared";
 
 const hallVertex = /* glsl */ `
@@ -298,7 +298,7 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
   const { model } = world;
   const building = model.buildings.get(plan.buildingId)!;
   const district = world.layout.districts.find((d) => d.id === building.districtId);
-  const neon = new THREE.Color(neonColor(district?.colorIndex ?? 0));
+  const neon = new THREE.Color(districtHue(district?.colorIndex ?? 0));
   const group = new THREE.Group();
   const disposables: Array<{ dispose(): void }> = [];
   const keep = <T extends { dispose(): void }>(item: T): T => {
@@ -503,7 +503,7 @@ export function Interior({ world, plan }: { world: LoadedWorld; plan: InteriorPl
 
   const base = useMemo(() => {
     const district = world.layout.districts.find((d) => d.id === world.model.buildings.get(plan.buildingId)?.districtId);
-    return new THREE.Color(neonColor(district?.colorIndex ?? 0));
+    return new THREE.Color(districtHue(district?.colorIndex ?? 0));
   }, [world, plan]);
 
   useFrame(() => {

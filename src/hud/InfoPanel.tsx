@@ -7,7 +7,7 @@ import { connectionsOf, groupByDistrict, otherEnd, type ConnectionSection } from
 import type { Link } from "../graph/model";
 import { ROLE_INFO } from "../graph/role";
 import { useGame, useSecretId, type LoadedWorld } from "../game/store";
-import { LINK_COLORS, neonColor } from "../world/palette";
+import { LINK_COLORS, districtHue } from "../world/palette";
 import { typesText } from "../world/streamNet";
 
 const MAX_ROOMS = 14;
@@ -86,14 +86,14 @@ function Section({ world, id, section }: { world: LoadedWorld; id: string; secti
         <>
           <p className="spread">
             {groups.map((g) => (
-              <span key={g.districtId} style={{ "--neon": neonColor(district(g.districtId)?.colorIndex ?? 0) } as React.CSSProperties}>
+              <span key={g.districtId} style={{ "--neon": districtHue(district(g.districtId)?.colorIndex ?? 0) } as React.CSSProperties}>
                 {g.links.length} {district(g.districtId)?.name}
               </span>
             ))}
           </p>
           {groups.map((g) => (
             <div key={g.districtId} className="district-group">
-              <h4 style={{ "--neon": neonColor(district(g.districtId)?.colorIndex ?? 0) } as React.CSSProperties}>
+              <h4 style={{ "--neon": districtHue(district(g.districtId)?.colorIndex ?? 0) } as React.CSSProperties}>
                 {district(g.districtId)?.name} <span>{g.links.length}</span>
               </h4>
               {list(g.links, g.districtId, PER_GROUP)}
@@ -136,7 +136,7 @@ export function InfoPanel({ world }: { world: LoadedWorld }) {
   return (
     <aside
       className="info-panel"
-      style={{ "--neon": neonColor(district?.colorIndex ?? 0) } as React.CSSProperties}
+      style={{ "--neon": districtHue(district?.colorIndex ?? 0) } as React.CSSProperties}
     >
       <header>
         <button type="button" className="close" aria-label="Close" onClick={() => select(null)}>

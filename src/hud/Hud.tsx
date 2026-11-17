@@ -8,7 +8,7 @@ import { useGame, type LoadedWorld } from "../game/store";
 import { CAMERA } from "../player/camera";
 import { DistrictLabels } from "../world/Labels";
 import { LinkLabels } from "../world/LinkLabels";
-import { LINK_COLORS, neonColor } from "../world/palette";
+import { LINK_COLORS, districtHue } from "../world/palette";
 import { RideTags, useRideOptions } from "../world/RideTags";
 import { CodeViewer } from "./CodeViewer";
 import { DistrictFlowCard } from "./DistrictFlowCard";
@@ -73,7 +73,7 @@ function DistrictPopup({ world }: { world: LoadedWorld }) {
       key={district.id}
       className="district-popup"
       role="status"
-      style={{ "--neon": neonColor(district.colorIndex) } as React.CSSProperties}
+      style={{ "--neon": districtHue(district.colorIndex) } as React.CSSProperties}
     >
       <p className="kicker">Entering district</p>
       <h2>{district.name}</h2>
@@ -227,7 +227,7 @@ function Location({ world }: { world: LoadedWorld }) {
   const block = district?.blocks.find((b) => b.id === blockId);
   if (!district) return null;
   return (
-    <p className="location" style={{ "--neon": neonColor(district.colorIndex) } as React.CSSProperties}>
+    <p className="location" style={{ "--neon": districtHue(district.colorIndex) } as React.CSSProperties}>
       <b>{district.name}</b>
       {block && <span>{block.name}/</span>}
     </p>

@@ -4,7 +4,7 @@
 import { districtFlows, strongFlows, type DistrictFlow } from "../graph/connections";
 import type { WorldModel } from "../graph/model";
 import type { WorldLayout } from "./layout";
-import { neonColor } from "./palette";
+import { districtHue } from "./palette";
 import { arcPoint, type Point3 } from "./streamNet";
 
 export interface FlowArc {
@@ -54,7 +54,7 @@ export function buildFlows(model: WorldModel, layout: WorldLayout): FlowNetwork 
     }
     const { rect } = district;
     anchor.set(district.id, { x: rect.x + rect.w / 2, y: roof + 12, z: rect.z + rect.d / 2 });
-    color.set(district.id, neonColor(district.colorIndex));
+    color.set(district.id, districtHue(district.colorIndex));
   }
 
   const arcs: FlowArc[] = [];

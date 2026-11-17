@@ -3402,3 +3402,31 @@ kbd {
   background: rgba(255, 84, 112, 0.2);
   border-color: #ff5470;
 }
+
+/* A choice between a few named values, in the settings. */
+.settings .choice {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 2px 12px 12px;
+}
+
+.settings .choice b {
+  margin-right: auto;
+}
+
+.settings .choice button {
+  padding: 4px 10px;
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.settings .choice button[aria-checked="true"] {
+  color: var(--text);
+  border-color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 14%, transparent);
+}

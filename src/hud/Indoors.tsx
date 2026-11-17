@@ -6,7 +6,7 @@ import { fetchSource, highlightLines } from "../game/code";
 import { useGame, type LoadedWorld } from "../game/store";
 import type { GraphNode } from "../graph/types";
 import { padLinks, padProgress } from "../world/interiorPlan";
-import { LINK_COLORS, neonColor } from "../world/palette";
+import { LINK_COLORS, districtHue } from "../world/palette";
 
 /** On the street, at a building: offers the way in. */
 export function EnterPrompt({ world }: { world: LoadedWorld }) {
@@ -49,7 +49,7 @@ export function InsideCard({ world }: { world: LoadedWorld }) {
     <aside
       className="inside-card"
       aria-label="Inside the building"
-      style={{ "--neon": neonColor(district?.colorIndex ?? 0) } as React.CSSProperties}
+      style={{ "--neon": districtHue(district?.colorIndex ?? 0) } as React.CSSProperties}
     >
       <p className="kicker">Inside · {building.node.type}</p>
       <h2>{building.node.name}</h2>
@@ -184,7 +184,7 @@ export function PadCard({ world }: { world: LoadedWorld }) {
     <aside
       className="pad-card"
       role="status"
-      style={{ "--neon": neonColor(district?.colorIndex ?? 0) } as React.CSSProperties}
+      style={{ "--neon": districtHue(district?.colorIndex ?? 0) } as React.CSSProperties}
     >
       <p className="kicker">
         {pad.kind === "file" ? `${node.type} · the file itself` : node.type}

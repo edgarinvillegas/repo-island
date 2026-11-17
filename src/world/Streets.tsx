@@ -6,7 +6,7 @@ import * as THREE from "three";
 import type { LoadedWorld } from "../game/store";
 import { useGame } from "../game/store";
 import { LAYOUT, type Rect } from "./layout";
-import { neonColor } from "./palette";
+import { districtHue } from "./palette";
 import { FOG_PARS, OUTPUT, sharedUniforms } from "./shared";
 
 const vertexShader = /* glsl */ `
@@ -98,7 +98,7 @@ function buildGround(world: LoadedWorld): THREE.InstancedMesh {
     grid: 0,
   });
   for (const district of districts) {
-    const neon = new THREE.Color(neonColor(district.colorIndex));
+    const neon = new THREE.Color(districtHue(district.colorIndex));
     pads.push({
       rect: district.rect,
       fill: neon.clone().multiplyScalar(0.012).add(new THREE.Color("#04050b")),

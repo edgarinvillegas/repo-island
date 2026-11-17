@@ -17,7 +17,7 @@ import {
 import { BLANK } from "../game/missions/riddle";
 import { totalScore } from "../game/progress";
 import { useGame, type LoadedWorld } from "../game/store";
-import { MARK_COLORS, neonColor } from "../world/palette";
+import { MARK_COLORS, districtHue } from "../world/palette";
 
 const KIND_NAME: Record<MissionKind, string> = { flow: "Flow", riddle: "Riddle", blast: "Blast radius", change: "Change" };
 const KIND_ABOUT: Record<MissionKind, string> = {
@@ -155,7 +155,7 @@ export function MissionBoard({ world }: { world: LoadedWorld }) {
                 <li
                   key={d.id}
                   className={districtComplete(p) ? "complete" : undefined}
-                  style={{ "--neon": neonColor(d.colorIndex) } as React.CSSProperties}
+                  style={{ "--neon": districtHue(d.colorIndex) } as React.CSSProperties}
                 >
                   {districtComplete(p) && "✓ "}
                   {d.name} <b>{p.done}/{p.total}</b>

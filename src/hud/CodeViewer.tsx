@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchSource, highlightLines, type SourceText } from "../game/code";
 import { useGame, type LoadedWorld } from "../game/store";
-import { neonColor } from "../world/palette";
+import { districtHue } from "../world/palette";
 
 export function CodeViewer({ world }: { world: LoadedWorld }) {
   const request = useGame((s) => s.code);
@@ -83,7 +83,7 @@ export function CodeViewer({ world }: { world: LoadedWorld }) {
         className="code-viewer"
         role="dialog"
         aria-label={`Source of ${building.label}`}
-        style={{ "--neon": neonColor(district?.colorIndex ?? 0) } as React.CSSProperties}
+        style={{ "--neon": districtHue(district?.colorIndex ?? 0) } as React.CSSProperties}
         onClick={(e) => e.stopPropagation()}
       >
         <header>

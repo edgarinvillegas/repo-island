@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useGame } from "./game/store";
+import { useTheme } from "./game/theme";
 import { Hud } from "./hud/Hud";
 import { WorldPicker } from "./hud/WorldPicker";
 import { Scene } from "./world/Scene";
@@ -41,12 +42,14 @@ function useGraphDrop(): boolean {
 export function App() {
   const world = useGame((s) => s.world);
   const dropping = useGraphDrop();
+  // The HUD takes its colours from the look when it draws: a switch redraws it.
+  const theme = useTheme((s) => s.theme);
   return (
     <>
       {world ? (
         <>
           <Scene world={world} />
-          <Hud world={world} />
+          <Hud key={theme} world={world} />
         </>
       ) : (
         <WorldPicker />

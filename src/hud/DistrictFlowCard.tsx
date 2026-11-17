@@ -1,7 +1,7 @@
 // While the pointer is on a district name on the map: which districts it
 // depends on and which depend on it, with the number of links behind each.
 import { useGame, type LoadedWorld } from "../game/store";
-import { LINK_COLORS, neonColor } from "../world/palette";
+import { LINK_COLORS, districtHue } from "../world/palette";
 
 export function DistrictFlowCard({ world }: { world: LoadedWorld }) {
   const focusId = useGame((s) => s.focusDistrictId);
@@ -27,7 +27,7 @@ export function DistrictFlowCard({ world }: { world: LoadedWorld }) {
           {flows.map((flow) => {
             const other = district(flow[end]);
             return (
-              <li key={flow[end]} style={{ "--neon": neonColor(other?.colorIndex ?? 0) } as React.CSSProperties}>
+              <li key={flow[end]} style={{ "--neon": districtHue(other?.colorIndex ?? 0) } as React.CSSProperties}>
                 <span>{other?.name}</span>
                 <b>{flow.count}</b>
               </li>
@@ -42,7 +42,7 @@ export function DistrictFlowCard({ world }: { world: LoadedWorld }) {
     <aside
       className="flow-card"
       role="status"
-      style={{ "--neon": neonColor(own.colorIndex) } as React.CSSProperties}
+      style={{ "--neon": districtHue(own.colorIndex) } as React.CSSProperties}
     >
       <p className="kicker">District links</p>
       <h2>{own.name}</h2>

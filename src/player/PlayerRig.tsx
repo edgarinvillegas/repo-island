@@ -157,6 +157,8 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
   const rigRef = useRef<Rig | null>(null);
   if (!rigRef.current || rigRef.current.world !== world) {
     rigRef.current = createRig(world, colliders, limits);
+    // For scripted checks in a browser: lets a script place the player and the camera.
+    if (import.meta.env.DEV) (globalThis as { __uaRig?: Rig }).__uaRig = rigRef.current;
   }
   const keys = useRef(new Set<string>());
   const aimRef = useRef<(range: number) => string | null>(() => null);

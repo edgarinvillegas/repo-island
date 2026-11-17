@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { importance } from "../graph/connections";
 import type { LoadedWorld } from "../game/store";
 import { buildingParts } from "./buildings";
-import { neonColor } from "./palette";
+import { districtHue } from "./palette";
 import { FOG_PARS, OUTPUT, sharedUniforms } from "./shared";
 
 const ATLAS = { width: 4096, height: 4096, cellW: 512, cellH: 64 };
@@ -119,7 +119,7 @@ function buildSigns(world: LoadedWorld) {
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.anisotropy = 4;
 
-  const districtColor = new Map(layout.districts.map((d) => [d.id, new THREE.Color(neonColor(d.colorIndex))]));
+  const districtColor = new Map(layout.districts.map((d) => [d.id, new THREE.Color(districtHue(d.colorIndex))]));
   const matrices: THREE.Matrix4[] = [];
   const cellData: number[] = [];
   const colors: number[] = [];

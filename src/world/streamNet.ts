@@ -6,7 +6,7 @@ import { roofTop } from "./buildings";
 import { linkedBuildings, otherEnd } from "../graph/connections";
 import type { Link, LinkKind, WorldModel } from "../graph/model";
 import { hashString, LAYOUT, type Lot, type WorldLayout } from "./layout";
-import { LINK_COLORS, NEON, neonColor } from "./palette";
+import { LINK_COLORS, NEON, districtHue } from "./palette";
 
 export interface Point3 {
   x: number;
@@ -174,7 +174,7 @@ export function buildStreams(model: WorldModel, layout: WorldLayout): StreamNetw
   const into = new Map<string, number[]>();
   const byLink = new Map<Link, number>();
   const grid = heightGrid(layout);
-  const districtColor = new Map(layout.districts.map((d) => [d.id, neonColor(d.colorIndex)]));
+  const districtColor = new Map(layout.districts.map((d) => [d.id, districtHue(d.colorIndex)]));
   const push = (map: Map<string, number[]>, key: string, index: number) => {
     const entry = map.get(key);
     if (entry) entry.push(index);

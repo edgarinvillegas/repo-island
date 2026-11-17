@@ -1,6 +1,7 @@
 // The voice parts of the HUD: the settings panel with the voice switch, the
 // line that says what the voice is doing, and the hold-to-talk button.
 import { useAi } from "../game/ai/store";
+import { useTheme } from "../game/theme";
 import { hasBrowserVoice } from "../game/voice/player";
 import { useVoice, type SpeechSource } from "../game/voice/store";
 
@@ -22,6 +23,7 @@ export function SettingsPanel() {
   const models = useAi((s) => s.status?.voice ?? null);
   const available = useAi((s) => s.available);
   const aiOff = useAi((s) => s.off);
+  const theme = useTheme((s) => s.theme);
   const { setOn, toggleSettings } = useVoice.getState();
   if (!open) return null;
   const mute = !ai && !hasBrowserVoice();
@@ -33,6 +35,19 @@ export function SettingsPanel() {
           ×
         </button>
       </header>
+      <div className="choice" role="radiogroup" aria-label="Look">
+        <b>Look</b>
+        {(
+          [
+            ["city", "Sunny city"],
+            ["neon", "Neon night"],
+          ] as const
+        ).map(([value, name]) => (
+          <button key={value} type="button" role="radio" aria-checked={theme === value} onClick={() => useTheme.getState().setTheme(value)}>
+            {name}
+          </button>
+        ))}
+      </div>
       {available && (
         <>
           <label className="switch">

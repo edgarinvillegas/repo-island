@@ -11,7 +11,9 @@ import type { Mark } from "../game/missions/play";
 import { useGame, type LoadedWorld } from "../game/store";
 import { live } from "../player/live";
 import { buildingParts, roofTop } from "./buildings";
-import { MARK_COLORS, neonColor } from "./palette";
+import { dayFragmentShader } from "./day/cityShader";
+import { CASTER_LAYER } from "./day/shadow";
+import { MARK_COLORS, districtHue, paletteTheme } from "./palette";
 import { FOG_PARS, HASH, OUTPUT, sharedUniforms } from "./shared";
 import { PING, pingFrom } from "./streamNet";
 
@@ -249,7 +251,7 @@ interface CityMesh {
 function buildCity(world: LoadedWorld): CityMesh {
   const { model, layout } = world;
   const districtColor = new Map(
-    layout.districts.map((d) => [d.id, new THREE.Color(neonColor(d.colorIndex))]),
+    layout.districts.map((d) => [d.id, new THREE.Color(districtHue(d.colorIndex))]),
   );
   const indexOf = new Map<string, number>();
   const instancesOf = new Map<string, number[]>();
@@ -304,7 +306,7 @@ function buildCity(world: LoadedWorld): CityMesh {
   geometry.setAttribute("aMark", mark);
   const material = new THREE.ShaderMaterial({
     vertexShader,
-    fragmentShader,
+    fragmentShader: paletteTheme() === "city" ? dayFragmentShader : fragmentShader,
     uniforms: {
       ...sharedUniforms,
       uSelected: { value: -1 },
@@ -318,6 +320,7 @@ function buildCity(world: LoadedWorld): CityMesh {
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
   mesh.computeBoundingBox();
+  mesh.layers.enable(CASTER_LAYER);
   return { mesh, material, owner, indexOf, instancesOf, litAt, seenAt, ping, linked, mark };
 }
 

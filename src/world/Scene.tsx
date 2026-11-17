@@ -2,10 +2,14 @@
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
 import { useGame, type LoadedWorld } from "../game/store";
+import { useTheme } from "../game/theme";
 import { CAMERA } from "../player/camera";
 import { Character, Waypoint } from "../player/Character";
 import { PlayerRig } from "../player/PlayerRig";
 import { City } from "./City";
+import { DaySky } from "./day/DaySky";
+import { DayStreets } from "./day/DayStreets";
+import { SunShadows } from "./day/Shadows";
 import { DistrictFlows } from "./DistrictFlows";
 import { Effects } from "./Effects";
 import { Interior } from "./Interior";
@@ -62,6 +66,9 @@ function TourBeams({ world }: { world: LoadedWorld }) {
 
 export function Scene({ world }: { world: LoadedWorld }) {
   const interior = useGame((s) => s.interior);
+  const theme = useTheme((s) => s.theme);
+  // Indoors is the same dark diagram hall in both looks.
+  const day = theme === "city" && !interior;
   return (
     <Canvas
       className="scene"
@@ -72,10 +79,12 @@ export function Scene({ world }: { world: LoadedWorld }) {
     >
       <color attach="background" args={[SKY.fog]} />
       <PlayerRig world={world} />
-      <Sky />
+      {day ? <DaySky /> : <Sky />}
+      {day && <SunShadows world={world} />}
       {/* The city stays loaded while the player is indoors, only hidden. */}
-      <group visible={!interior}>
-        <Streets world={world} />
+      {/* Keyed by the look: every material is built for one of them. */}
+      <group key={theme} visible={!interior}>
+        {theme === "city" ? <DayStreets world={world} /> : <Streets world={world} />}
         <City world={world} />
         <Signs world={world} />
         <Beacons world={world} />
@@ -91,7 +100,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
       <LabelTracker world={world} />
       <LinkLabelTracker world={world} />
       <RideTagTracker world={world} />
-      <Effects />
+      <Effects day={day} />
     </Canvas>
   );
 }

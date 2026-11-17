@@ -4,7 +4,7 @@ import { roofTop } from "./buildings";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { LoadedWorld } from "../game/store";
-import { neonColor, SKY } from "./palette";
+import { districtHue, SKY } from "./palette";
 import { FOG_PARS, HASH, OUTPUT, sharedUniforms } from "./shared";
 
 const skyVertex = /* glsl */ `
@@ -114,7 +114,7 @@ export function Beacons({ world }: { world: LoadedWorld }) {
     const colorIndex = new Map(layout.districts.map((d) => [d.id, d.colorIndex]));
     const geometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     const colors = lots.flatMap((lot) =>
-      new THREE.Color(neonColor(colorIndex.get(lot.districtId) ?? 0)).toArray(),
+      new THREE.Color(districtHue(colorIndex.get(lot.districtId) ?? 0)).toArray(),
     );
     geometry.setAttribute("aColor", new THREE.InstancedBufferAttribute(new Float32Array(colors), 3));
     const material = new THREE.ShaderMaterial({

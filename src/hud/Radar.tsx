@@ -7,7 +7,7 @@ import { live } from "../player/live";
 import type { MoveMode } from "../player/physics";
 import { LAYOUT } from "../world/layout";
 import { LABELLED } from "../world/LinkLabels";
-import { LINK_COLORS, neonColor } from "../world/palette";
+import { LINK_COLORS, districtHue } from "../world/palette";
 
 const SIZE = 196;
 const RADIUS = SIZE / 2;
@@ -65,7 +65,7 @@ function paintAtlas(
   ctx.fillRect(x, z, w, d);
   const color = new Map<string, string>();
   for (const district of districts) {
-    const neon = neonColor(district.colorIndex);
+    const neon = districtHue(district.colorIndex);
     color.set(district.id, neon);
     ctx.globalAlpha = 0.12;
     ctx.fillStyle = neon;
@@ -110,7 +110,7 @@ export function Radar({ world }: { world: LoadedWorld }) {
     () =>
       world.layout.districts.map((d) => ({
         name: d.name,
-        color: neonColor(d.colorIndex),
+        color: districtHue(d.colorIndex),
         x: d.rect.x + d.rect.w / 2,
         z: d.rect.z + d.rect.d / 2,
       })),

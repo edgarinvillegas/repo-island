@@ -2,21 +2,24 @@
 // for the screen into text for the ear, the saved voice setting, and the hint
 // that helps the transcription spell the project's names.
 import type { WorldModel } from "../../graph/model";
+import type { Theme } from "../../world/palette";
 
 export interface Settings {
   /** The voice is on: push-to-talk, spoken answers and narration. Off by default. */
   voice: boolean;
   /** AI may be used when the dev server has a key. On by default; off hides all of it and sends nothing. */
   ai: boolean;
+  /** The look of the world: a sunny city, unless the neon night was chosen. */
+  theme: Theme;
 }
 
-export const DEFAULT_SETTINGS: Settings = { voice: false, ai: true };
+export const DEFAULT_SETTINGS: Settings = { voice: false, ai: true, theme: "city" };
 
 /** The settings saved in the browser; anything unreadable gives the defaults. */
 export function parseSettings(raw: string | null | undefined): Settings {
   try {
-    const data = raw ? (JSON.parse(raw) as { voice?: unknown; ai?: unknown } | null) : null;
-    return { voice: data?.voice === true, ai: data?.ai !== false };
+    const data = raw ? (JSON.parse(raw) as { voice?: unknown; ai?: unknown; theme?: unknown } | null) : null;
+    return { voice: data?.voice === true, ai: data?.ai !== false, theme: data?.theme === "neon" ? "neon" : "city" };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
