@@ -1,6 +1,7 @@
 // Node-side AI: the only place that holds the OpenAI key. Serves /api/ai/*:
-// whether AI is on, the oracle's streamed answers, and generated lessons and
-// change missions, which are cached on disk so each is paid for once.
+// whether AI is on, the oracle's streamed answers, generated lessons and
+// change missions (cached on disk so each is paid for once), and the voice:
+// speech to text for a spoken question, text to speech for what is read aloud.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -14,6 +15,7 @@ import type {
   LessonRoom,
   OracleMessage,
   OracleRequest,
+  SpeakRequest,
 } from "../src/game/ai/types.ts";
 
 /**
@@ -26,13 +28,29 @@ export const AI_DEFAULTS = {
   effort: "low",
   /** Requests to OpenAI allowed per run of the dev server. Cache hits are free. */
   maxRequests: 150,
+  /** Speech to text: gpt-transcribe, $0.0045 per minute. */
+  sttModel: "gpt-transcribe",
+  /**
+   * Text to speech: gpt-4o-mini-tts, the cheapest on /v1/audio/speech. OpenAI
+   * shuts every model of that endpoint down on 6 January 2027 and points to
+   * the Realtime API; the page falls back to the browser's voice when this fails.
+   */
+  ttsModel: "gpt-4o-mini-tts",
+  voice: "marin",
 };
 
 /** Bump when a prompt changes, so cached answers made with the old one are not reused. */
 export const PROMPT_VERSION = 1;
 
 const ENDPOINT = "https://api.openai.com/v1/responses";
+const TRANSCRIBE_ENDPOINT = "https://api.openai.com/v1/audio/transcriptions";
+const SPEECH_ENDPOINT = "https://api.openai.com/v1/audio/speech";
 const MAX_BODY_BYTES = 1024 * 1024;
+/** A recorded question: a minute of compressed speech is well under this. */
+const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+/** Text read aloud in one request. */
+export const SPEECH_CHARS = 3000;
+const SPEECH_STYLE = "Speak as a calm, friendly guide showing a developer around a software project. Clear and unhurried.";
 /** Source sent with a question: per file, and in all. */
 const SOURCE_CHARS = 14_000;
 const SOURCE_TOTAL = 40_000;
@@ -48,6 +66,9 @@ export interface AiConfig {
   model: string;
   effort: string;
   maxRequests: number;
+  sttModel: string;
+  ttsModel: string;
+  voice: string;
 }
 
 /** `NAME=value` lines of an env file. Quotes around a value are dropped; comments are skipped. */
@@ -65,8 +86,9 @@ export function parseEnvFile(text: string): Record<string, string> {
 
 /**
  * The AI settings: the environment first, then `.env.local`.
- * `OPENAI_API_KEY` switches AI on; `UA_AI_MODEL`, `UA_AI_EFFORT` and
- * `UA_AI_MAX_REQUESTS` override the defaults.
+ * `OPENAI_API_KEY` switches AI on; `UA_AI_MODEL`, `UA_AI_EFFORT`,
+ * `UA_AI_MAX_REQUESTS`, `UA_AI_STT_MODEL`, `UA_AI_TTS_MODEL` and `UA_AI_VOICE`
+ * override the defaults.
  */
 export function aiConfig(env: Record<string, string | undefined>, envFile: string | null): AiConfig {
   const file = envFile ? parseEnvFile(envFile) : {};
@@ -77,6 +99,9 @@ export function aiConfig(env: Record<string, string | undefined>, envFile: strin
     model: get("UA_AI_MODEL") || AI_DEFAULTS.model,
     effort: get("UA_AI_EFFORT") || AI_DEFAULTS.effort,
     maxRequests: Number.isFinite(cap) && cap > 0 ? Math.floor(cap) : AI_DEFAULTS.maxRequests,
+    sttModel: get("UA_AI_STT_MODEL") || AI_DEFAULTS.sttModel,
+    ttsModel: get("UA_AI_TTS_MODEL") || AI_DEFAULTS.ttsModel,
+    voice: get("UA_AI_VOICE") || AI_DEFAULTS.voice,
   };
 }
 
@@ -87,10 +112,39 @@ export function cacheKey(...parts: string[]): string {
   return hash.digest("hex").slice(0, 24);
 }
 
-/** Where a cached answer lives: `<cache>/<world>/<kind>-<key>.json`. The world's name cannot leave the cache folder. */
-export function cachePath(cacheRoot: string, world: string, kind: string, key: string): string {
+/** Where a cached answer lives: `<cache>/<world>/<kind>-<key>.<ext>`. The world's name cannot leave the cache folder. */
+export function cachePath(cacheRoot: string, world: string, kind: string, key: string, ext = "json"): string {
   const folder = world.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/\.{2,}/g, "_").replace(/^\./, "_") || "_";
-  return join(cacheRoot, folder, `${kind}-${key}.json`);
+  return join(cacheRoot, folder, `${kind}-${key}.${ext}`);
+}
+
+/**
+ * The file extension OpenAI should read a recording as, from the content type
+ * the browser recorded it with ("audio/webm;codecs=opus"). Null: not a format
+ * the transcription takes.
+ */
+export function audioExtension(contentType: string | undefined): string | null {
+  const type = (contentType ?? "").split(";")[0].trim().toLowerCase();
+  const known: Record<string, string> = {
+    "audio/webm": "webm",
+    "video/webm": "webm",
+    "audio/mp4": "mp4",
+    "video/mp4": "mp4",
+    "audio/x-m4a": "m4a",
+    "audio/m4a": "m4a",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+    "audio/wave": "wav",
+    "audio/mpeg": "mp3",
+    "audio/flac": "flac",
+  };
+  return known[type] ?? null;
+}
+
+/** Text made ready to be read aloud: one line, no more than a request takes. */
+export function speechText(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, SPEECH_CHARS) : "";
 }
 
 function readCache<T>(file: string): T | null {
@@ -338,26 +392,29 @@ class HttpError extends Error {
   }
 }
 
-function readBody(req: IncomingMessage): Promise<unknown> {
+function readBytes(req: IncomingMessage, max: number): Promise<Buffer> {
   return new Promise((done, fail) => {
     const chunks: Buffer[] = [];
     let size = 0;
     req.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > max) {
         fail(new HttpError(413, "The request is too large"));
         req.destroy();
       } else chunks.push(chunk);
     });
-    req.on("end", () => {
-      try {
-        done(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      } catch {
-        fail(new HttpError(400, "The request is not JSON"));
-      }
-    });
+    req.on("end", () => done(Buffer.concat(chunks)));
     req.on("error", fail);
   });
+}
+
+async function readBody(req: IncomingMessage): Promise<unknown> {
+  const bytes = await readBytes(req, MAX_BODY_BYTES);
+  try {
+    return JSON.parse(bytes.toString("utf8"));
+  } catch {
+    throw new HttpError(400, "The request is not JSON");
+  }
 }
 
 /** Handles /api/ai/*. Returns false for any other URL. */
@@ -371,17 +428,18 @@ export function createAi(deps: AiDeps): (req: IncomingMessage, res: ServerRespon
     res.end(JSON.stringify(body));
   };
 
-  /** Sends one request to OpenAI, counted against the session cap. */
-  const openai = async (config: AiConfig, body: Record<string, unknown>): Promise<Response> => {
+  /** Sends one request to OpenAI, counted against the session cap. A JSON body is sent as JSON, a form as a form. */
+  const send = async (config: AiConfig, endpoint: string, body: Record<string, unknown> | FormData): Promise<Response> => {
     if (!config.key) throw new HttpError(404, "AI is off: no OPENAI_API_KEY");
     if (used >= config.maxRequests) {
       throw new HttpError(429, `This session's cap of ${config.maxRequests} AI requests is reached. Restart the dev server, or raise UA_AI_MAX_REQUESTS.`);
     }
     used++;
-    const response = await call(ENDPOINT, {
+    const form = body instanceof FormData;
+    const response = await call(endpoint, {
       method: "POST",
-      headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: config.model, store: false, reasoning: { effort: config.effort }, ...body }),
+      headers: form ? { Authorization: `Bearer ${config.key}` } : { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" },
+      body: form ? body : JSON.stringify(body),
     });
     if (!response.ok) {
       const detail = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -389,6 +447,9 @@ export function createAi(deps: AiDeps): (req: IncomingMessage, res: ServerRespon
     }
     return response;
   };
+
+  const openai = (config: AiConfig, body: Record<string, unknown>): Promise<Response> =>
+    send(config, ENDPOINT, { model: config.model, store: false, reasoning: { effort: config.effort }, ...body });
 
   const structured = async (config: AiConfig, name: string, schema: unknown, instructions: string, input: string): Promise<unknown> => {
     const response = await openai(config, {
@@ -471,19 +532,89 @@ export function createAi(deps: AiDeps): (req: IncomingMessage, res: ServerRespon
     json(res, 200, { tasks, cached: false });
   };
 
+  /** A recorded question becomes text. The body is the recording as the browser made it. */
+  const transcribe = async (config: AiConfig, req: IncomingMessage, query: string, res: ServerResponse) => {
+    const ext = audioExtension(req.headers["content-type"]);
+    if (!ext) throw new HttpError(415, "This kind of recording cannot be transcribed");
+    const audio = await readBytes(req, MAX_AUDIO_BYTES);
+    if (audio.length < 200) throw new HttpError(400, "Nothing was recorded");
+    const form = new FormData();
+    form.append("model", config.sttModel);
+    // Names of the project help the model spell what it hears.
+    const hint = str(new URLSearchParams(query).get("hint"), 600);
+    if (hint) form.append("prompt", hint);
+    form.append("file", new Blob([new Uint8Array(audio)], { type: String(req.headers["content-type"]).split(";")[0] }), `question.${ext}`);
+    const response = await send(config, TRANSCRIBE_ENDPOINT, form);
+    const text = str(((await response.json().catch(() => null)) as { text?: unknown } | null)?.text, 2000);
+    json(res, 200, { text });
+  };
+
+  /**
+   * Text becomes speech, streamed as MP3 while OpenAI makes it. Text that will
+   * be asked for again (the tour, a lesson) is kept on disk and paid for once.
+   */
+  const speak = async (config: AiConfig, request: SpeakRequest, res: ServerResponse) => {
+    const text = speechText(request.text);
+    if (!text) throw new HttpError(400, "Nothing to say");
+    const file = cachePath(deps.cacheRoot, String(request.world), "speech", cacheKey(config.ttsModel, config.voice, text), "mp3");
+    const head = (cached: boolean) => {
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "audio/mpeg");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("X-UA-Cached", cached ? "1" : "0");
+    };
+    if (request.keep && existsSync(file)) {
+      head(true);
+      res.end(readFileSync(file));
+      return;
+    }
+    const response = await send(config, SPEECH_ENDPOINT, {
+      model: config.ttsModel,
+      voice: config.voice,
+      input: text,
+      response_format: "mp3",
+      // The older tts-1 models take no style.
+      ...(config.ttsModel.startsWith("tts-1") ? {} : { instructions: SPEECH_STYLE }),
+    });
+    head(false);
+    const chunks: Uint8Array[] = [];
+    try {
+      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+        chunks.push(chunk);
+        res.write(chunk);
+      }
+      // Only speech that arrived whole is kept.
+      if (request.keep) {
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, Buffer.concat(chunks));
+      }
+    } catch {
+      /* the connection to OpenAI dropped: what was sent is all there is */
+    }
+    res.end();
+  };
+
   return async (req, res) => {
-    const url = (req.url ?? "").split("?")[0];
+    const [url, query = ""] = (req.url ?? "").split("?");
     if (!url.startsWith("/api/ai/")) return false;
     const config = deps.config();
     try {
       if (url === "/api/ai/status") {
-        const status: AiStatus = { enabled: config.key !== null, model: config.key ? config.model : null, used, cap: config.maxRequests };
+        const status: AiStatus = {
+          enabled: config.key !== null,
+          model: config.key ? config.model : null,
+          used,
+          cap: config.maxRequests,
+          voice: config.key ? { listen: config.sttModel, speak: config.ttsModel, name: config.voice } : null,
+        };
         json(res, 200, status);
       } else if (!config.key) throw new HttpError(404, "AI is off: no OPENAI_API_KEY");
       else if (req.method !== "POST") throw new HttpError(405, "POST only");
       else if (url === "/api/ai/oracle") await oracle(config, (await readBody(req)) as OracleRequest, res);
       else if (url === "/api/ai/lesson") await lesson(config, (await readBody(req)) as LessonRequest, res);
       else if (url === "/api/ai/changes") await changes(config, (await readBody(req)) as ChangeRequest, res);
+      else if (url === "/api/ai/transcribe") await transcribe(config, req, query, res);
+      else if (url === "/api/ai/speak") await speak(config, (await readBody(req)) as SpeakRequest, res);
       else throw new HttpError(404, "No such AI route");
     } catch (error) {
       const status = error instanceof HttpError ? error.status : 500;

@@ -7,6 +7,8 @@ export interface AiStatus {
   model: string | null;
   used: number;
   cap: number;
+  /** The models that listen and speak, and the voice's name; null when AI is off. */
+  voice: { listen: string; speak: string; name: string } | null;
 }
 
 export interface OracleMessage {
@@ -86,4 +88,12 @@ export interface ChangeRequest {
 export interface ChangeTask {
   task: string;
   files: { path: string; why: string }[];
+}
+
+/** Text to read aloud. */
+export interface SpeakRequest {
+  world: string;
+  text: string;
+  /** Keep the speech on disk: text that is asked for again (the tour, a lesson). */
+  keep?: boolean;
 }

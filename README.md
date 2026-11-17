@@ -8,7 +8,7 @@ A browser game that turns any [understand-anything](https://github.com/Lum1104/U
 
 ## Status
 
-Milestone 10: an AI oracle and generated lessons. Phase 2 (make it fun and make it teach) so far: real code and a readable city (milestone 7), file diagrams you walk through and a city that shows what you have understood (milestone 8), questions about the real project to answer in the city with no AI involved (milestone 9), and now, only when an OpenAI key is set, an oracle to ask, a lesson per file and missions about changing the project. You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it.
+Milestone 11: voice. Phase 2 (make it fun and make it teach) is complete: real code and a readable city (milestone 7), file diagrams you walk through and a city that shows what you have understood (milestone 8), questions about the real project to answer in the city with no AI involved (milestone 9), an oracle to ask, a lesson per file and missions about changing the project when an OpenAI key is set (milestone 10), and now a voice setting: ask the oracle aloud and have answers, the tour and lessons read to you. You start on a street beside a landmark building and can run, jump, fly a jetpack and glide across the city. Climbing above the skyline pulls the camera back into a bird's-eye view and, at the top, into a satellite map of the whole island; pick a place there and dive back down to it.
 
 The city can be read:
 
@@ -50,7 +50,16 @@ With an OpenAI key (see "AI" under Run), three more things appear. Without one, 
 - **Oracle.** O, or "Oracle" in the top bar, opens a chat about the project. A lantern hovers beside the door of every landmark; the prompt there offers the same key. A question goes out with what you are looking at: the project and its districts, the inspected building (or the one you are inside) with its functions and links, the source of that file, and the files a search of the graph finds for the words of your question. The answer streams in. File and function names in it are links: a click inspects the building, a second click flies there. When the answer is a chain of files, the oracle ends with a path, and the game lights it: the buildings get a lilac edge and the streams between them flare. "Put it out" clears it.
 - **Lessons.** Inside a building, L or "How it works, in five steps" asks for a walkthrough of that file. Each step has a title, a few sentences, the lines of code it is about, and the pad of its function turns gold on the diagram. L goes to the next step. In Missions mode the lesson ends with two multiple-choice questions, worth points like a tour question. A lesson is made once per version of a file and kept on disk.
 - **Change missions.** On the mission board, "Invent change missions" asks for a few realistic changes to the project ("let users download the history as CSV"). You tag the files you would edit (Y) and reveal. A file the change edits is a hit; a file linked to an edited one costs nothing; any other tag costs points. The card then says what would change in each file. The files are the model's answer, limited to files the graph has: read the code and judge for yourself.
-- **What is sent.** Before the first request a notice says that source code goes to OpenAI: your question, names and summaries from the graph, the source of the files in question, and for a lesson the whole file. The key stays on the dev server and never reaches the page.
+- **Questions about the game.** The oracle also knows how the game works: ask it for a key ("how do I get on a roof?"), what a shape, a colour or a light means, or how a mission is scored. It answers from a short guide built into the game (`GAME_GUIDE` in `src/game/ai/context.ts`), not from this README.
+- **What is sent.** Before the first request a notice says that source code goes to OpenAI: your question, names and summaries from the graph, the source of the files in question, and for a lesson the whole file. With the voice on, what you say while you hold X and the text that is read aloud go too. The key stays on the dev server and never reaches the page.
+
+Voice is a setting, off by default ("Settings" in the top bar; saved in the browser):
+
+- **Ask aloud.** With an OpenAI key, hold X, ask, and let go. The recording goes to the dev server, which has OpenAI write it down; the question then goes to the oracle like a typed one. The oracle's panel opens without taking the keyboard, so you can keep moving. A spoken question gets a shorter answer (about 70 words), written to be heard. In the oracle's panel, "Hold to talk" does the same for the mouse. A recording stops by itself after a minute.
+- **Read aloud.** Every oracle answer (typed questions too), each step of the tour and each step of a lesson is read aloud. A path is read as its file's name, and a lit path as "the path goes from ... to ...". A new thing to read replaces the one being read; X, or "Stop" on the line above the prompt, silences it. The tour's narration stops when its question comes up.
+- **Which voice.** With a key, OpenAI's voice, played while it arrives. The speech of tour and lesson steps is kept in `.cache/<world>/` and paid for once; answers are not kept. Without a key, or when OpenAI's voice fails, the browser's own voice reads instead, and without a key only the tour has something to read.
+- **No microphone.** If the microphone is refused or missing, a line says so and the oracle opens for typing. Nothing else changes; X tries the microphone again each time.
+- **Cost.** A spoken question is three requests against the cap (write down, answer, speak).
 
 ## Controls
 
@@ -92,6 +101,10 @@ With an OpenAI key:
 - O: the oracle. Enter sends a question, Shift+Enter starts a new line, Esc closes it.
 - L: inside a building (or at one), the lesson of that file; then its next step. 1 to 4: answer a lesson's question.
 
+With the voice on (Settings):
+
+- Hold X: ask the oracle aloud; let go to send. A tap of X stops the voice. Without a key X only stops the voice.
+
 Anywhere: Esc closes the details panel. Drop a `knowledge-graph.json` file on the page to open it as a world.
 
 ## Run
@@ -118,8 +131,13 @@ Optional settings, in the same two places (the environment wins):
 - `UA_AI_MODEL`: the model for everything. Default `gpt-6-luna`, the cheapest text model when this was built ($0.10 per million tokens in, $0.50 out).
 - `UA_AI_EFFORT`: reasoning effort (`none`, `low`, `medium`, `high`). Default `low`.
 - `UA_AI_MAX_REQUESTS`: requests to OpenAI allowed per run of the dev server. Default 150. The oracle panel shows how many are used.
+- `UA_AI_STT_MODEL`: the model that writes down a spoken question. Default `gpt-transcribe` ($0.0045 per minute).
+- `UA_AI_TTS_MODEL`: the model that speaks. Default `gpt-4o-mini-tts` ($0.60 per million tokens of text in, $12 per million tokens of audio out).
+- `UA_AI_VOICE`: the voice. Default `marin`.
 
-The key and these settings are read on every request, so adding a key needs no restart. Lessons and change missions are cached in `.cache/<world>/` (not committed), keyed by the file's content, the model and the prompt version: a file is paid for once, and an edited file gets a new lesson. Delete the folder to have them made again. Nothing is written into the analysed project.
+OpenAI shuts down `gpt-4o-mini-tts` and the other models of its speech endpoint on 6 January 2027, and names the Realtime API as the replacement, which works differently. Until this game moves to it, the browser's own voice takes over when OpenAI's fails.
+
+The key and these settings are read on every request, so adding a key needs no restart. Lessons and change missions are cached in `.cache/<world>/` (not committed), keyed by the file's content, the model and the prompt version: a file is paid for once, and an edited file gets a new lesson. Speech of the tour and of lessons is cached there too, as MP3 files keyed by the text, the model and the voice. Delete the folder to have them made again. Nothing is written into the analysed project.
 
 ## Worlds
 
@@ -132,7 +150,7 @@ The key and these settings are read on every request, so adding a key needs no r
 ## Layout
 
 - `server/worlds.ts`: resolves where each world's graph lives (served at `/api/worlds`).
-- `server/ai.ts`: the only place that holds the OpenAI key. Serves `/api/ai/status`, `/api/ai/oracle` (streamed), `/api/ai/lesson` and `/api/ai/changes`; settings, the disk cache, the request cap, and the checks that make a model's answer safe to play.
+- `server/ai.ts`: the only place that holds the OpenAI key. Serves `/api/ai/status`, `/api/ai/oracle` (streamed), `/api/ai/lesson`, `/api/ai/changes`, `/api/ai/transcribe` (a recording in, text out) and `/api/ai/speak` (text in, MP3 streamed out); settings, the disk cache, the request cap, and the checks that make a model's answer safe to play.
 - `server/source.ts`: finds a world's project folder and reads its source files (served at `/api/worlds/:name/source?path=`), limited to the files the graph names.
 - `src/graph/`: graph contract, tolerant loader, city model (districts, blocks, buildings, rooms, links and what each link means, calls between rooms of one file, exported rooms), `connections.ts` (panel sections, district groups, which linked buildings get a label, flows between districts), `role.ts` (what kind of file a building is) and `fileTree.ts` (the folder tree).
 - `src/world/`: deterministic treemap layout, building shapes, and the 3D scene (instanced city, ground, sky, district labels, post-processing).
@@ -141,9 +159,10 @@ The key and these settings are read on every request, so adding a key needs no r
 - `src/world/Signs.tsx`: the file names on walls and roofs, all drawn into one texture.
 - `src/world/flowNet.ts`: the arcs between districts for the map; `DistrictFlows.tsx` draws them. `LinkLabels.tsx`: name tags over linked buildings. `RideTags.tsx`: picking a beam of the ride list, and its number badges.
 - `src/player/`: movement and collisions (`physics.ts`), camera maths (`camera.ts`), the rig that runs both each frame, and the character model.
-- `src/hud/`: world picker, top bar, search, radar, district popup, building info panel, tour card, indoor cards, code viewer, file tree, `Missions.tsx` (the first-open question, the board, the mission card) and `Oracle.tsx` (the oracle's chat, the notice before anything is sent, the lesson card).
+- `src/hud/`: world picker, top bar, search, radar, district popup, building info panel, tour card, indoor cards, code viewer, file tree, `Missions.tsx` (the first-open question, the board, the mission card), `Oracle.tsx` (the oracle's chat, the notice before anything is sent, the lesson card) and `Voice.tsx` (the settings panel, the line that says what the voice is doing, hold to talk).
 - `src/world/Oracles.tsx`: the lantern beside each landmark's door.
 - `src/game/`: shared UI state, search, source fetching and highlighting helpers (`code.ts`), the tour (`tour.ts`), event bus, browser save data (`progress.ts`, version 2: seen, understood, read, mission scores and streak).
 - `src/game/missions/`: the missions as pure functions: seeded randomness (`rng.ts`), the generators (`flow.ts`, `riddle.ts`, `blast.ts`, `checkpoint.ts`), `change.ts` (change missions from the tasks AI wrote and the graph), `index.ts` (all missions of a world, district completion) and `play.ts` (answers, scoring, what the city marks).
 - `src/game/ai/`: `context.ts` (what the AI is told: the oracle's briefing, a file's outline for its lesson, the files changes are invented from), `answer.ts` (file names in an answer become links, a `PATH:` line becomes a path to light), `store.ts` (AI state: status, notice, conversation, lesson, change missions) and `types.ts` (what the page and the server send each other).
-- `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large), including movement, collisions, camera, search, streams, rides, link kinds, labels, district flows, interiors, the tour, the missions and the AI layer (settings, cache keys, reading OpenAI's replies, the context builder, answer links, change missions).
+- `src/game/voice/`: `text.ts` (pure: an answer made fit to be read aloud, the saved setting, the names given to the transcription), `player.ts` (the browser side: playing speech while it streams, the browser's own voice, recording the microphone) and `store.ts` (the setting, the held key, what is being read, and when the tour, a lesson or an answer is read).
+- `tests/`: unit tests with fixture graphs (layers, no layers, knowledge graph, single node, large), including movement, collisions, camera, search, streams, rides, link kinds, labels, district flows, interiors, the tour, the missions and the AI layer (settings, cache keys, reading OpenAI's replies, the context builder, answer links, change missions) and the voice (the setting, text for the ear, the two server routes against a stand-in for OpenAI, the speech cache).

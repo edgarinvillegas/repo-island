@@ -7,6 +7,7 @@ import { lessonScoreId, useAi, type LessonState } from "../game/ai/store";
 import { SCORE } from "../game/missions/play";
 import { useGame, type LoadedWorld } from "../game/store";
 import { CodeExcerpt } from "./Indoors";
+import { TalkButton } from "./Voice";
 
 const SUGGESTIONS_AT = ["What does this file do, and who depends on it?", "How does a request get to this file?"];
 const SUGGESTIONS = ["What does this project do, in a few sentences?", "Where does a request enter, and where does it go next?"];
@@ -88,15 +89,17 @@ export function OraclePanel({ world }: { world: LoadedWorld }) {
   const busy = useAi((s) => s.busy);
   const error = useAi((s) => s.error);
   const status = useAi((s) => s.status);
+  const handsFree = useAi((s) => s.handsFree);
   const focusId = useGame((s) => s.interior?.buildingId ?? s.selectedId);
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const { ask, closeOracle, clearOracle } = useAi.getState();
 
+  // A spoken question opens the panel without taking the keyboard: the player may be flying.
   useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
+    if (open && !handsFree) input.current?.focus();
+  }, [open, handsFree]);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [turns]);
@@ -170,9 +173,12 @@ export function OraclePanel({ world }: { world: LoadedWorld }) {
             }
           }}
         />
-        <button type="submit" className="primary" disabled={busy || !draft.trim()}>
-          {busy ? "…" : "Ask"}
-        </button>
+        <div className="send">
+          <button type="submit" className="primary" disabled={busy || !draft.trim()}>
+            {busy ? "…" : "Ask"}
+          </button>
+          <TalkButton />
+        </div>
       </form>
       <footer>
         <span className="muted">
@@ -202,10 +208,11 @@ export function AiNotice({ world }: { world: LoadedWorld }) {
       <ul>
         <li>your question, and names and summaries of files from the graph of {world.model.name};</li>
         <li>the source code of the file you are looking at and of files the question seems to be about;</li>
-        <li>for a lesson, the whole source of that one file.</li>
+        <li>for a lesson, the whole source of that one file;</li>
+        <li>with the voice on (Settings): what you say while you hold X, and the text that is read aloud.</li>
       </ul>
       <p className="muted">
-        Lessons and change missions are saved in <code>ua-game/.cache</code>, so each is sent once. Nothing is written
+        Lessons, change missions and the tour's speech are saved in <code>ua-game/.cache</code>, so each is sent once. Nothing is written
         into the project itself. Without a key none of this exists.
       </p>
       <div className="actions">

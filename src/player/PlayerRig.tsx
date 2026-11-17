@@ -7,6 +7,7 @@ import type { PerspectiveCamera } from "three";
 import { useAi } from "../game/ai/store";
 import { bus } from "../game/events";
 import { useGame, type LoadedWorld, type TravelRequest } from "../game/store";
+import { useVoice } from "../game/voice/store";
 import { inDoorway, INTERIOR, padAt, portalAt, type InteriorPlan } from "../world/interiorPlan";
 import { rideOptionsOf } from "../world/RideTags";
 import { LAYOUT } from "../world/layout";
@@ -286,6 +287,8 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       if (game.code) return;
       keys.current.add(e.code);
       if (e.code === "KeyB") game.toggleFiles();
+      // X: hold to ask the oracle aloud. It also silences the voice. Nothing without the voice setting.
+      if (e.code === "KeyX") useVoice.getState().talkStart();
       // The AI keys do nothing without an OpenAI key on the server.
       const ai = useAi.getState();
       if (ai.status?.enabled) {
@@ -367,8 +370,14 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
       }
       if (e.code === "Escape") game.toggleRideMenu(false);
     };
-    const onKeyUp = (e: KeyboardEvent) => keys.current.delete(e.code);
-    const onBlur = () => keys.current.clear();
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.current.delete(e.code);
+      if (e.code === "KeyX") useVoice.getState().talkEnd();
+    };
+    const onBlur = () => {
+      keys.current.clear();
+      useVoice.getState().talkCancel();
+    };
 
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);

@@ -20,6 +20,8 @@ import { AiNotice, LessonCard, OracleButton, OraclePanel } from "./Oracle";
 import { Radar } from "./Radar";
 import { Search } from "./Search";
 import { TourCard } from "./Tour";
+import { SettingsButton, SettingsPanel, VoiceStatus } from "./Voice";
+import { useVoice } from "../game/voice/store";
 
 function Tooltip({ world }: { world: LoadedWorld }) {
   const hoveredId = useGame((s) => s.hoveredId);
@@ -253,6 +255,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
   const missionOn = useGame((s) => s.mode === "missions" && s.play !== null);
   const ai = useAi((s) => s.status?.enabled ?? false);
   const oracleOpen = useAi((s) => s.oracleOpen);
+  const voiceOn = useVoice((s) => s.on);
   const { model } = world;
 
   // Whether the dev server has an OpenAI key: without one nothing of the AI shows.
@@ -352,6 +355,7 @@ export function Hud({ world }: { world: LoadedWorld }) {
           <button type="button" disabled={seen === 0} title="Forget everything seen and understood: the city goes dark again" onClick={resetProgress}>
             Lights out
           </button>
+          <SettingsButton />
           <button type="button" onClick={closeWorld}>
             Worlds
           </button>
@@ -372,6 +376,8 @@ export function Hud({ world }: { world: LoadedWorld }) {
       <AiNotice world={world} />
       <FileTree world={world} />
       <Legend world={world} />
+      <SettingsPanel />
+      <VoiceStatus />
       {!mapView && !inside && <EnterPrompt world={world} />}
       <PadCard world={world} />
       {!inside && <InfoPanel world={world} />}
@@ -389,6 +395,12 @@ export function Hud({ world }: { world: LoadedWorld }) {
               <>
                 {" "}
                 · <b>L</b> how this file works · <b>O</b> oracle
+                {voiceOn && (
+                  <>
+                    {" "}
+                    · hold <b>X</b> ask aloud
+                  </>
+                )}
               </>
             )}
           </>
@@ -411,6 +423,11 @@ export function Hud({ world }: { world: LoadedWorld }) {
             {ai && (
               <>
                 <b>O</b> oracle ·{" "}
+                {voiceOn && (
+                  <>
+                    hold <b>X</b> ask aloud ·{" "}
+                  </>
+                )}
               </>
             )}
             <b>Scroll</b> zoom to satellite · {locked ? "Esc: free the mouse" : "Click: mouse look"}

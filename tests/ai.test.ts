@@ -39,13 +39,21 @@ describe("AI settings", () => {
   });
 
   it("is off without a key and uses the cheap model by default", () => {
-    expect(aiConfig({}, null)).toEqual({ key: null, model: AI_DEFAULTS.model, effort: AI_DEFAULTS.effort, maxRequests: AI_DEFAULTS.maxRequests });
+    expect(aiConfig({}, null)).toEqual({
+      key: null,
+      model: AI_DEFAULTS.model,
+      effort: AI_DEFAULTS.effort,
+      maxRequests: AI_DEFAULTS.maxRequests,
+      sttModel: AI_DEFAULTS.sttModel,
+      ttsModel: AI_DEFAULTS.ttsModel,
+      voice: AI_DEFAULTS.voice,
+    });
     expect(aiConfig({}, "OPENAI_API_KEY=sk-file").key).toBe("sk-file");
   });
 
   it("lets the environment win over the file, and override the model and the cap", () => {
     const config = aiConfig({ OPENAI_API_KEY: "sk-env", UA_AI_MODEL: "other", UA_AI_MAX_REQUESTS: "7" }, "OPENAI_API_KEY=sk-file\nUA_AI_EFFORT=none");
-    expect(config).toEqual({ key: "sk-env", model: "other", effort: "none", maxRequests: 7 });
+    expect(config).toMatchObject({ key: "sk-env", model: "other", effort: "none", maxRequests: 7 });
     expect(aiConfig({ UA_AI_MAX_REQUESTS: "nope" }, null).maxRequests).toBe(AI_DEFAULTS.maxRequests);
   });
 });
@@ -159,10 +167,16 @@ describe("AI routes", () => {
   });
 
   it("says AI is off without a key, and never sends the key", async () => {
-    expect(JSON.parse((await reply("/api/ai/status")).body)).toEqual({ enabled: false, model: null, used: 0, cap: AI_DEFAULTS.maxRequests });
+    expect(JSON.parse((await reply("/api/ai/status")).body)).toEqual({ enabled: false, model: null, used: 0, cap: AI_DEFAULTS.maxRequests, voice: null });
     expect((await reply("/api/ai/oracle")).status).toBe(404);
     const on = await reply("/api/ai/status", aiConfig({ OPENAI_API_KEY: "sk-secret" }, null));
-    expect(JSON.parse(on.body)).toEqual({ enabled: true, model: AI_DEFAULTS.model, used: 0, cap: AI_DEFAULTS.maxRequests });
+    expect(JSON.parse(on.body)).toEqual({
+      enabled: true,
+      model: AI_DEFAULTS.model,
+      used: 0,
+      cap: AI_DEFAULTS.maxRequests,
+      voice: { listen: AI_DEFAULTS.sttModel, speak: AI_DEFAULTS.ttsModel, name: AI_DEFAULTS.voice },
+    });
     expect(on.body).not.toContain("sk-secret");
   });
 });

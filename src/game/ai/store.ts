@@ -40,6 +40,8 @@ interface AiState {
   /** What to do once the notice is accepted; set while the notice is up. */
   pending: (() => void) | null;
   oracleOpen: boolean;
+  /** The oracle was opened by a spoken question: it must not take the keyboard from the game. */
+  handsFree: boolean;
   turns: OracleTurn[];
   busy: boolean;
   error: string | null;
@@ -52,8 +54,13 @@ interface AiState {
   declineNotice(): void;
   openOracle(): void;
   closeOracle(): void;
-  /** Sends a question with what the player is looking at; the answer streams in. */
-  ask(question: string): void;
+  /** Runs an action that sends data to OpenAI: at once if the notice was accepted, else after it. */
+  withNotice(action: () => void): void;
+  /**
+   * Sends a question with what the player is looking at; the answer streams in.
+   * A spoken question gets an answer written for the ear, and leaves the keyboard to the game.
+   */
+  ask(question: string, spoken?: boolean): void;
   clearOracle(): void;
   /** Goes inside a building and plays "how it works" on its diagram. */
   startLesson(buildingId: string): void;
@@ -121,6 +128,7 @@ export const useAi = create<AiState>((set, get) => {
     consent: noticeSeen(),
     pending: null,
     oracleOpen: false,
+    handsFree: false,
     turns: [],
     busy: false,
     error: null,
@@ -133,11 +141,11 @@ export const useAi = create<AiState>((set, get) => {
         const response = await fetch("/api/ai/status");
         const status = response.ok ? ((await response.json()) as AiStatus) : null;
         const first = get().status === null;
-        set({ status: status ?? { enabled: false, model: null, used: 0, cap: 0 } });
+        set({ status: status ?? { enabled: false, model: null, used: 0, cap: 0, voice: null } });
         // The world may have opened before the server said AI is on: its cached change missions are fetched now.
         if (first && status?.enabled) get().loadChanges(true);
       } catch {
-        set({ status: { enabled: false, model: null, used: 0, cap: 0 } });
+        set({ status: { enabled: false, model: null, used: 0, cap: 0, voice: null } });
       }
     },
 
@@ -159,8 +167,10 @@ export const useAi = create<AiState>((set, get) => {
     openOracle() {
       if (!get().status?.enabled || !useGame.getState().world) return;
       if (typeof document !== "undefined" && document.pointerLockElement) document.exitPointerLock();
-      set({ oracleOpen: true });
+      set({ oracleOpen: true, handsFree: false });
     },
+
+    withNotice: guarded,
 
     closeOracle() {
       if (get().oracleOpen) set({ oracleOpen: false });
@@ -172,7 +182,7 @@ export const useAi = create<AiState>((set, get) => {
       set({ turns: [], busy: false, error: null });
     },
 
-    ask(question) {
+    ask(question, spoken = false) {
       const text = question.trim();
       if (!text || get().busy) return;
       guarded(() => {
@@ -183,6 +193,7 @@ export const useAi = create<AiState>((set, get) => {
           world.model,
           { selectedId: game.selectedId, insideId: game.interior?.buildingId ?? null, padId: game.padId, districtId: game.districtId },
           text,
+          spoken,
         );
         const history: OracleMessage[] = get().turns.map((turn) => ({ role: turn.role, content: turn.text }));
         const request: OracleRequest = {
@@ -191,7 +202,7 @@ export const useAi = create<AiState>((set, get) => {
           messages: [...history, { role: "user", content: text }],
           files: world.hasSource ? context.files : [],
         };
-        set({ turns: [...get().turns, { role: "user", text }, { role: "assistant", text: "" }], busy: true, error: null, oracleOpen: true });
+        set({ turns: [...get().turns, { role: "user", text }, { role: "assistant", text: "" }], busy: true, error: null, oracleOpen: true, handsFree: get().oracleOpen ? get().handsFree : spoken });
         talking?.abort();
         const controller = (talking = new AbortController());
         void (async () => {
@@ -326,7 +337,7 @@ export const useAi = create<AiState>((set, get) => {
 useGame.subscribe((state, previous) => {
   if (state.world !== previous.world) {
     talking?.abort();
-    useAi.setState({ oracleOpen: false, turns: [], busy: false, error: null, lesson: null, changes: "idle", changesError: null, pending: null });
+    useAi.setState({ oracleOpen: false, handsFree: false, turns: [], busy: false, error: null, lesson: null, changes: "idle", changesError: null, pending: null });
     if (state.world) useAi.getState().loadChanges(true);
   }
   // A lesson belongs to the building it is played in.
