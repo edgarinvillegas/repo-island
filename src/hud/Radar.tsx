@@ -7,7 +7,13 @@ import { live } from "../player/live";
 import type { MoveMode } from "../player/physics";
 import { LAYOUT } from "../world/layout";
 import { LABELLED } from "../world/LinkLabels";
-import { LINK_COLORS, districtHue } from "../world/palette";
+import { LINK_COLORS, districtHue, paletteTheme, type Theme } from "../world/palette";
+
+/** The radar's own colours, per look. */
+const RADAR: Record<Theme, { ground: string; beyond: string; landmark: string; player: string; halo: string; waypoint: string; north: string }> = {
+  neon: { ground: "#0a0d1f", beyond: "#03040c", landmark: "#ffffff", player: "#ffffff", halo: "#35f2ff", waypoint: "#ff2bd6", north: "#7f8bb3" },
+  city: { ground: "#c3cad3", beyond: "#8fc3d8", landmark: "#1b2433", player: "#1b2433", halo: "#ffffff", waypoint: "#c2257c", north: "#3d4658" },
+};
 
 const SIZE = 196;
 const RADIUS = SIZE / 2;
@@ -61,7 +67,8 @@ function paintAtlas(
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.globalAlpha = 1;
   ctx.translate(-x, -z);
-  ctx.fillStyle = "#0a0d1f";
+  const day = paletteTheme() === "city";
+  ctx.fillStyle = RADAR[paletteTheme()].ground;
   ctx.fillRect(x, z, w, d);
   const color = new Map<string, string>();
   for (const district of districts) {
@@ -78,8 +85,15 @@ function paintAtlas(
   // About one screen pixel of the radar at its usual zoom.
   const stroke = Math.max(1.2, 1.5 / scale);
   for (const lot of lots.values()) {
-    const paint = lot.landmark ? "#ffffff" : color.get(lot.districtId)!;
+    const paint = lot.landmark ? RADAR[paletteTheme()].landmark : color.get(lot.districtId)!;
     ctx.fillStyle = paint;
+    // By day a building not yet understood is the pale model it is in the city.
+    if (day && !understood.has(lot.buildingId)) {
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = "#f4f5f7";
+      ctx.fillRect(lot.x, lot.z, lot.w, lot.d);
+      ctx.fillStyle = paint;
+    }
     if (understood.has(lot.buildingId)) {
       ctx.globalAlpha = 1;
       ctx.fillRect(lot.x, lot.z, lot.w, lot.d);
@@ -151,7 +165,8 @@ export function Radar({ world }: { world: LoadedWorld }) {
       ctx.beginPath();
       ctx.arc(RADIUS, RADIUS, RADIUS - 1, 0, Math.PI * 2);
       ctx.clip();
-      ctx.fillStyle = "#03040c";
+      const look = RADAR[paletteTheme()];
+      ctx.fillStyle = look.beyond;
       ctx.fillRect(0, 0, SIZE, SIZE);
       ctx.translate(RADIUS, RADIUS);
       ctx.save();
@@ -217,7 +232,7 @@ export function Radar({ world }: { world: LoadedWorld }) {
         ctx.fillStyle = "#ffffff";
         ctx.fill();
         ctx.lineWidth = 2;
-        ctx.strokeStyle = "#ff2bd6";
+        ctx.strokeStyle = look.waypoint;
         ctx.stroke();
       }
 
@@ -230,15 +245,15 @@ export function Radar({ world }: { world: LoadedWorld }) {
       ctx.lineTo(0, 3);
       ctx.lineTo(-5.5, 6);
       ctx.closePath();
-      ctx.fillStyle = "#ffffff";
-      ctx.shadowColor = "#35f2ff";
+      ctx.fillStyle = look.player;
+      ctx.shadowColor = look.halo;
       ctx.shadowBlur = 8;
       ctx.fill();
       ctx.restore();
       ctx.restore();
 
       // North marker on the rim (north is -z).
-      ctx.fillStyle = "#7f8bb3";
+      ctx.fillStyle = look.north;
       ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
