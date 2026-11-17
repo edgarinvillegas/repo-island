@@ -3133,6 +3133,12 @@ kbd {
   font-size: 12px;
 }
 
+.settings .muted.gap {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
 .settings kbd,
 .voice-status kbd {
   padding: 0 5px;

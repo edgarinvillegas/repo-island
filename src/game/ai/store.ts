@@ -4,6 +4,7 @@
 import { create } from "zustand";
 import { changeMissions } from "../missions/change";
 import { usesGraph } from "../missions/types";
+import { readSettings, writeSettings } from "../settings";
 import { useGame } from "../store";
 import { parseAnswer } from "./answer";
 import { changeRequest, lessonRequest, oracleContext } from "./context";
@@ -33,8 +34,14 @@ export interface LessonState {
 export type ChangesState = "idle" | "loading" | "ready" | "error";
 
 interface AiState {
-  /** Null until the server has answered; `enabled` false when it has no key. */
+  /** Null until the server has answered; `enabled` false when it has no key, or when AI is switched off in the settings. */
   status: AiStatus | null;
+  /** The dev server has a key: AI can be switched on. */
+  available: boolean;
+  /** AI is switched off in the settings, whatever the server has. Saved in the browser. */
+  off: boolean;
+  /** The settings' AI switch. Off: nothing of the AI is on screen and nothing is sent. */
+  setOff(off: boolean): void;
   /** The player has read that source code is sent to OpenAI. */
   consent: boolean;
   /** What to do once the notice is accepted; set while the notice is up. */
@@ -125,6 +132,8 @@ export const useAi = create<AiState>((set, get) => {
 
   return {
     status: null,
+    available: false,
+    off: !readSettings().ai,
     consent: noticeSeen(),
     pending: null,
     oracleOpen: false,
@@ -141,11 +150,42 @@ export const useAi = create<AiState>((set, get) => {
         const response = await fetch("/api/ai/status");
         const status = response.ok ? ((await response.json()) as AiStatus) : null;
         const first = get().status === null;
-        set({ status: status ?? { enabled: false, model: null, used: 0, cap: 0, voice: null } });
+        const available = status?.enabled ?? false;
+        const on = available && !get().off;
+        set({ available, status: status ? { ...status, enabled: on } : { enabled: false, model: null, used: 0, cap: 0, voice: null } });
         // The world may have opened before the server said AI is on: its cached change missions are fetched now.
-        if (first && status?.enabled) get().loadChanges(true);
+        if (first && on) get().loadChanges(true);
       } catch {
-        set({ status: { enabled: false, model: null, used: 0, cap: 0, voice: null } });
+        set({ available: false, status: { enabled: false, model: null, used: 0, cap: 0, voice: null } });
+      }
+    },
+
+    setOff(off) {
+      if (off === get().off) return;
+      writeSettings({ ai: !off });
+      const status = get().status;
+      if (off) {
+        // Everything of the AI goes away at once, as if the server had no key.
+        talking?.abort();
+        useGame.getState().showPath([]);
+        useGame.getState().setChangeMissions([]);
+        set({
+          off,
+          status: status && { ...status, enabled: false },
+          oracleOpen: false,
+          handsFree: false,
+          turns: [],
+          busy: false,
+          error: null,
+          lesson: null,
+          pending: null,
+          changes: "idle",
+          changesError: null,
+        });
+      } else {
+        set({ off, status: status && { ...status, enabled: get().available } });
+        // Change missions made before come back from the cache.
+        if (get().available) get().loadChanges(true);
       }
     },
 

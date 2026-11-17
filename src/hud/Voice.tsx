@@ -9,7 +9,7 @@ export function SettingsButton() {
   const open = useVoice((s) => s.settingsOpen);
   const on = useVoice((s) => s.on);
   return (
-    <button type="button" aria-pressed={open} title="Settings: the voice" onClick={() => useVoice.getState().toggleSettings()}>
+    <button type="button" aria-pressed={open} title="Settings: AI and the voice" onClick={() => useVoice.getState().toggleSettings()}>
       Settings{on && <i className="voice-dot" aria-label="voice on" />}
     </button>
   );
@@ -20,6 +20,8 @@ export function SettingsPanel() {
   const on = useVoice((s) => s.on);
   const ai = useAi((s) => s.status?.enabled ?? false);
   const models = useAi((s) => s.status?.voice ?? null);
+  const available = useAi((s) => s.available);
+  const aiOff = useAi((s) => s.off);
   const { setOn, toggleSettings } = useVoice.getState();
   if (!open) return null;
   const mute = !ai && !hasBrowserVoice();
@@ -31,6 +33,21 @@ export function SettingsPanel() {
           ×
         </button>
       </header>
+      {available && (
+        <>
+          <label className="switch">
+            <input type="checkbox" role="switch" checked={!aiOff} onChange={(e) => useAi.getState().setOff(!e.target.checked)} />
+            <span>
+              <b>AI</b> {aiOff ? "off" : "on"}
+            </span>
+          </label>
+          <p className="muted gap">
+            {aiOff
+              ? "Off: no oracle, lessons or change missions, and nothing is sent to OpenAI."
+              : "The oracle, lessons and change missions, made by OpenAI. Switch off to play without them: nothing is sent."}
+          </p>
+        </>
+      )}
       <label className="switch">
         <input type="checkbox" role="switch" checked={on} disabled={mute} onChange={(e) => setOn(e.target.checked)} />
         <span>
@@ -59,10 +76,10 @@ export function SettingsPanel() {
       ) : (
         <ul>
           <li>The tour is read aloud by your browser's own voice.</li>
-          <li>Talking to the oracle needs an OpenAI key on the dev server.</li>
+          <li>{available ? "Talking to the oracle needs AI switched on." : "Talking to the oracle needs an OpenAI key on the dev server."}</li>
         </ul>
       )}
-      <p className="muted">Off by default. Saved in this browser.</p>
+      <p className="muted">Voice is off by default. Saved in this browser.</p>
     </aside>
   );
 }

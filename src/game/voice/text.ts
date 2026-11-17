@@ -3,18 +3,20 @@
 // that helps the transcription spell the project's names.
 import type { WorldModel } from "../../graph/model";
 
-export interface VoiceSettings {
+export interface Settings {
   /** The voice is on: push-to-talk, spoken answers and narration. Off by default. */
   voice: boolean;
+  /** AI may be used when the dev server has a key. On by default; off hides all of it and sends nothing. */
+  ai: boolean;
 }
 
-export const DEFAULT_SETTINGS: VoiceSettings = { voice: false };
+export const DEFAULT_SETTINGS: Settings = { voice: false, ai: true };
 
 /** The settings saved in the browser; anything unreadable gives the defaults. */
-export function parseSettings(raw: string | null | undefined): VoiceSettings {
+export function parseSettings(raw: string | null | undefined): Settings {
   try {
-    const data = raw ? (JSON.parse(raw) as { voice?: unknown } | null) : null;
-    return { voice: data?.voice === true };
+    const data = raw ? (JSON.parse(raw) as { voice?: unknown; ai?: unknown } | null) : null;
+    return { voice: data?.voice === true, ai: data?.ai !== false };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

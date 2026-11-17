@@ -4,9 +4,10 @@
 // without one only the tour is read, by the browser's own voice.
 import { create } from "zustand";
 import { useAi } from "../ai/store";
+import { readSettings, writeSettings } from "../settings";
 import { useGame } from "../store";
 import { browserSpeech, hasBrowserVoice, micError, record, serverSpeech, type Recording, type Speech } from "./player";
-import { listenHint, MAX_TALK_MS, MIN_TALK_MS, narration, parseSettings, speakable } from "./text";
+import { listenHint, MAX_TALK_MS, MIN_TALK_MS, narration, speakable } from "./text";
 
 export type TalkPhase = "idle" | "starting" | "recording" | "transcribing";
 /** What is being read aloud. */
@@ -40,17 +41,8 @@ interface VoiceState {
   hush(source?: SpeechSource): void;
 }
 
-export const SETTINGS_KEY = "ua-game:settings";
 const NOTE_MS = 7000;
 const HOLD_HINT = "Hold X while you ask, and let go to send.";
-
-function savedOn(): boolean {
-  try {
-    return parseSettings(globalThis.localStorage?.getItem(SETTINGS_KEY)).voice;
-  } catch {
-    return false;
-  }
-}
 
 export const useVoice = create<VoiceState>((set, get) => {
   /** The talk key is down. */
@@ -76,7 +68,7 @@ export const useVoice = create<VoiceState>((set, get) => {
   };
 
   return {
-    on: savedOn(),
+    on: readSettings().voice,
     settingsOpen: false,
     phase: "idle",
     speaking: null,
@@ -84,11 +76,7 @@ export const useVoice = create<VoiceState>((set, get) => {
 
     setOn(on) {
       const apply = () => {
-        try {
-          globalThis.localStorage?.setItem(SETTINGS_KEY, JSON.stringify({ voice: on }));
-        } catch {
-          /* storage blocked: the setting lasts for this visit */
-        }
+        writeSettings({ voice: on });
         set({ on });
         if (!on) {
           get().talkCancel();
@@ -239,6 +227,11 @@ useAi.subscribe((state, previous) => {
     if (last?.role === "assistant" && last.text) voice.say(speakable(last.text), "oracle");
   }
   if (previous.turns.length > 0 && state.turns.length === 0) voice.hush("oracle");
+  // AI switched off in the settings: nothing of it is heard or recorded any more.
+  if (previous.status?.enabled && !state.status?.enabled) {
+    voice.talkCancel();
+    voice.hush();
+  }
 
   const stepOf = (s: typeof state) => (s.lesson?.status === "ready" && !s.lesson.quiz ? `${s.lesson.buildingId}:${s.lesson.step}` : null);
   const step = stepOf(state);

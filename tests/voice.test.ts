@@ -15,16 +15,21 @@ const CART = "file:app/services/cart.py";
 
 describe("voice settings", () => {
   it("is off by default, whatever is saved", () => {
-    expect(parseSettings(null)).toEqual({ voice: false });
-    expect(parseSettings("")).toEqual({ voice: false });
-    expect(parseSettings("not json")).toEqual({ voice: false });
-    expect(parseSettings('{"voice":"yes"}')).toEqual({ voice: false });
-    expect(parseSettings("null")).toEqual({ voice: false });
+    expect(parseSettings(null)).toEqual({ voice: false, ai: true });
+    expect(parseSettings("")).toEqual({ voice: false, ai: true });
+    expect(parseSettings("not json")).toEqual({ voice: false, ai: true });
+    expect(parseSettings('{"voice":"yes"}')).toEqual({ voice: false, ai: true });
+    expect(parseSettings("null")).toEqual({ voice: false, ai: true });
   });
 
   it("is on only when saved as on", () => {
-    expect(parseSettings('{"voice":true}')).toEqual({ voice: true });
-    expect(parseSettings('{"voice":false}')).toEqual({ voice: false });
+    expect(parseSettings('{"voice":true}')).toEqual({ voice: true, ai: true });
+    expect(parseSettings('{"voice":false}')).toEqual({ voice: false, ai: true });
+  });
+
+  it("keeps AI on unless it was switched off", () => {
+    expect(parseSettings('{"ai":false}')).toEqual({ voice: false, ai: false });
+    expect(parseSettings('{"ai":"no","voice":true}')).toEqual({ voice: true, ai: true });
   });
 
   it("has default models for listening and speaking, and lets the environment change them", () => {
