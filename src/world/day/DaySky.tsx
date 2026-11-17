@@ -4,7 +4,9 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { DAY_PARS, HASH, OUTPUT, sharedUniforms } from "../shared";
-import { sunAt, TIMES, type SunState } from "./sun";
+import { useRef } from "react";
+import { useTheme } from "../../game/theme";
+import { advanceHour, sunAt, TIMES, type SunState } from "./sun";
 
 /** Writes the light of an hour into the uniforms every daylight material shares. */
 export function applySun(state: SunState): void {
@@ -38,7 +40,16 @@ const fragmentShader = /* glsl */ `
 
     // The sun's disc, far brighter than anything else so it blooms.
     float toSun = dot(dir, uSunDir);
-    color += uSunColor * 24.0 * smoothstep(0.99972, 0.99986, toSun) * (1.0 - uNight);
+    color += uSunColor * 24.0 * smoothstep(0.99972, 0.99986, toSun) * (1.0 - smoothstep(0.1, 0.45, uNight));
+    // At night the same light is the moon, and the stars are out.
+    float dark = smoothstep(0.6, 1.0, uNight);
+    color += vec3(0.85, 0.9, 1.0) * 2.2 * smoothstep(0.99962, 0.99974, toSun) * dark;
+    vec2 starUv = vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0))) * 90.0;
+    vec2 starCell = floor(starUv);
+    float chance = hash21(starCell);
+    vec2 offset = vec2(hash21(starCell + 7.0), hash21(starCell + 19.0)) - 0.5;
+    float star = smoothstep(0.12, 0.0, length(fract(starUv) - 0.5 - offset * 0.6));
+    color += vec3(0.8, 0.9, 1.0) * star * step(0.9, chance) * (0.7 + 0.3 * sin(uTime * 2.0 + chance * 60.0)) * smoothstep(0.05, 0.4, dir.y) * dark;
 
     // Clouds: one layer, seen where the view ray meets it.
     if (dir.y > 0.0) {
@@ -54,6 +65,7 @@ const fragmentShader = /* glsl */ `
       vec3 cloud = mix(shade, bright, lit) + uSunGlow * through * 0.8;
       float far = smoothstep(0.015, 0.2, dir.y);
       color = mix(color, mix(skyColor(dir), cloud, 0.35 + 0.65 * far), cover * smoothstep(0.0, 0.06, dir.y));
+      // Clouds hide the stars behind them (the moon shows through, as a glow).
     }
 
     gl_FragColor = vec4(color, 1.0);
@@ -99,7 +111,16 @@ export function DaySky() {
     [],
   );
   useEffect(() => () => material.dispose(), [material]);
-  useFrame(() => applySun(sunAt(TIMES.afternoon)));
+  // The hour shown glides to the one chosen; with "day passes" it keeps moving.
+  const hour = useRef<number | null>(null);
+  useFrame((_, delta) => {
+    const chosen = useTheme.getState().timeOfDay;
+    const dt = Math.min(delta, 0.1);
+    if (hour.current === null) hour.current = chosen === "cycle" ? TIMES.afternoon : TIMES[chosen];
+    else if (chosen === "cycle") hour.current = advanceHour(hour.current, dt);
+    else hour.current += (TIMES[chosen] - hour.current) * (1 - Math.exp(-dt * 2.2));
+    applySun(sunAt(hour.current));
+  });
   return (
     <mesh material={material} frustumCulled={false} renderOrder={-20} raycast={() => null}>
       <sphereGeometry args={[1, 32, 16]} />

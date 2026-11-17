@@ -3616,3 +3616,11 @@ kbd {
   border-color: var(--cyan);
   background: color-mix(in srgb, var(--cyan) 14%, transparent);
 }
+
+.settings .choice.wrap {
+  flex-wrap: wrap;
+}
+
+.settings .choice.wrap b {
+  flex-basis: 100%;
+}

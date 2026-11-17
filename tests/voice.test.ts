@@ -16,21 +16,21 @@ const CART = "file:app/services/cart.py";
 
 describe("voice settings", () => {
   it("is off by default, whatever is saved", () => {
-    expect(parseSettings(null)).toEqual({ voice: false, ai: true, theme: "city", miniature: false });
-    expect(parseSettings("")).toEqual({ voice: false, ai: true, theme: "city", miniature: false });
-    expect(parseSettings("not json")).toEqual({ voice: false, ai: true, theme: "city", miniature: false });
-    expect(parseSettings('{"voice":"yes"}')).toEqual({ voice: false, ai: true, theme: "city", miniature: false });
-    expect(parseSettings("null")).toEqual({ voice: false, ai: true, theme: "city", miniature: false });
+    expect(parseSettings(null)).toEqual({ voice: false, ai: true, theme: "city", miniature: false, timeOfDay: "afternoon" });
+    expect(parseSettings("")).toEqual({ voice: false, ai: true, theme: "city", miniature: false, timeOfDay: "afternoon" });
+    expect(parseSettings("not json")).toEqual({ voice: false, ai: true, theme: "city", miniature: false, timeOfDay: "afternoon" });
+    expect(parseSettings('{"voice":"yes"}')).toEqual({ voice: false, ai: true, theme: "city", miniature: false, timeOfDay: "afternoon" });
+    expect(parseSettings("null")).toEqual({ voice: false, ai: true, theme: "city", miniature: false, timeOfDay: "afternoon" });
   });
 
   it("is on only when saved as on", () => {
-    expect(parseSettings('{"voice":true}')).toEqual({ voice: true, ai: true, theme: "city", miniature: false });
-    expect(parseSettings('{"voice":false}')).toEqual({ voice: false, ai: true, theme: "city", miniature: false });
+    expect(parseSettings('{"voice":true}')).toEqual({ voice: true, ai: true, theme: "city", miniature: false, timeOfDay: "afternoon" });
+    expect(parseSettings('{"voice":false}')).toEqual({ voice: false, ai: true, theme: "city", miniature: false, timeOfDay: "afternoon" });
   });
 
   it("keeps AI on unless it was switched off", () => {
-    expect(parseSettings('{"ai":false}')).toEqual({ voice: false, ai: false, theme: "city", miniature: false });
-    expect(parseSettings('{"ai":"no","voice":true}')).toEqual({ voice: true, ai: true, theme: "city", miniature: false });
+    expect(parseSettings('{"ai":false}')).toEqual({ voice: false, ai: false, theme: "city", miniature: false, timeOfDay: "afternoon" });
+    expect(parseSettings('{"ai":"no","voice":true}')).toEqual({ voice: true, ai: true, theme: "city", miniature: false, timeOfDay: "afternoon" });
   });
 
   it("shows the sunny city unless the neon night was chosen", () => {
@@ -38,7 +38,11 @@ describe("voice settings", () => {
     expect(parseSettings('{"theme":"city"}').theme).toBe("city");
     expect(parseSettings('{"miniature":true}').miniature).toBe(true);
     expect(parseSettings('{"miniature":1}').miniature).toBe(false);
-    expect(parseSettings('{"theme":"sepia","voice":true}')).toEqual({ voice: true, ai: true, theme: "city", miniature: false });
+    expect(parseSettings('{"timeOfDay":"night"}').timeOfDay).toBe("night");
+    expect(parseSettings('{"timeOfDay":"cycle"}').timeOfDay).toBe("cycle");
+    expect(parseSettings('{"timeOfDay":"toString"}').timeOfDay).toBe("afternoon");
+    expect(parseSettings('{"timeOfDay":7}').timeOfDay).toBe("afternoon");
+    expect(parseSettings('{"theme":"sepia","voice":true}')).toEqual({ voice: true, ai: true, theme: "city", miniature: false, timeOfDay: "afternoon" });
   });
 
   it("has default models for listening and speaking, and lets the environment change them", () => {

@@ -25,6 +25,7 @@ export function SettingsPanel() {
   const aiOff = useAi((s) => s.off);
   const theme = useTheme((s) => s.theme);
   const miniature = useTheme((s) => s.miniature);
+  const timeOfDay = useTheme((s) => s.timeOfDay);
   const { setOn, toggleSettings } = useVoice.getState();
   if (!open) return null;
   const mute = !ai && !hasBrowserVoice();
@@ -51,6 +52,23 @@ export function SettingsPanel() {
       </div>
       {theme === "city" && (
         <>
+          <div className="choice wrap" role="radiogroup" aria-label="Time of day">
+            <b>Time of day</b>
+            {(
+              [
+                ["morning", "Morning"],
+                ["midday", "Midday"],
+                ["afternoon", "Afternoon"],
+                ["sunset", "Sunset"],
+                ["night", "Night"],
+                ["cycle", "Day passes"],
+              ] as const
+            ).map(([value, name]) => (
+              <button key={value} type="button" role="radio" aria-checked={timeOfDay === value} onClick={() => useTheme.getState().setTimeOfDay(value)}>
+                {name}
+              </button>
+            ))}
+          </div>
           <label className="switch">
             <input type="checkbox" role="switch" checked={miniature} onChange={(e) => useTheme.getState().setMiniature(e.target.checked)} />
             <span>

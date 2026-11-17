@@ -266,3 +266,25 @@ describe("traffic in the sunny look", () => {
     }
   });
 });
+
+describe("a passing day", () => {
+  it("takes twelve minutes, most of them in daylight, and never runs backwards", async () => {
+    const { advanceHour, DAY_SECONDS, sunAt } = await import("../src/world/day/sun");
+    let hour = 16.5;
+    let lit = 0;
+    let turned = 0;
+    for (let second = 0; second < DAY_SECONDS; second++) {
+      const next = advanceHour(hour, 1);
+      const step = (next - hour + 24) % 24;
+      expect(step).toBeGreaterThan(0);
+      expect(step).toBeLessThan(0.1);
+      turned += step;
+      if (sunAt(hour).night < 0.5) lit++;
+      hour = next;
+    }
+    // Back where it started after one day, give or take the step at dusk and dawn.
+    expect(turned).toBeGreaterThan(23.5);
+    expect(turned).toBeLessThan(24.5);
+    expect(lit / DAY_SECONDS).toBeGreaterThan(0.65);
+  });
+});

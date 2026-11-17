@@ -7,8 +7,8 @@ import * as THREE from "three";
 import { importance } from "../graph/connections";
 import type { LoadedWorld } from "../game/store";
 import { buildingParts } from "./buildings";
-import { districtHue } from "./palette";
-import { FOG_PARS, OUTPUT, sharedUniforms } from "./shared";
+import { districtHue, paletteTheme } from "./palette";
+import { DAY_PARS, FOG_PARS, HASH, OUTPUT, sharedUniforms } from "./shared";
 
 const ATLAS = { width: 4096, height: 4096, cellW: 512, cellH: 64 };
 /** Buildings that get a sign: what fits in the texture. The most important come first. */
@@ -171,7 +171,8 @@ function buildSigns(world: LoadedWorld) {
   geometry.setAttribute("aRoof", new THREE.InstancedBufferAttribute(new Float32Array(roofs), 1));
   const material = new THREE.ShaderMaterial({
     vertexShader,
-    fragmentShader,
+    // By day a far sign fades into the haze of the sky, not into the night.
+    fragmentShader: paletteTheme() === "city" ? fragmentShader.replace(FOG_PARS, HASH + DAY_PARS) : fragmentShader,
     uniforms: { ...sharedUniforms, uAtlas: { value: texture } },
     transparent: true,
     depthWrite: false,

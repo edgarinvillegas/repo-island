@@ -24,7 +24,8 @@ export const SHADOW_PARS = /* glsl */ `
     vec4 p = uShadowMatrix * vec4(worldPos + normal * uShadowTexel.y * (1.6 + 7.0 * side * side), 1.0);
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
     float depth = p.z - 0.00035;
-    float t = uShadowTexel.x;
+    // Softer on side-on walls, where the picture's texels show as steps.
+    float t = uShadowTexel.x * (1.0 + 2.5 * side * side);
     float sum = 0.0;
     // A soft edge: nine taps in a ring-and-centre pattern, about two texels wide.
     sum += shadowTap(p.xy, depth) * 2.0;

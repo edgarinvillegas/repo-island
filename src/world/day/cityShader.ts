@@ -286,7 +286,8 @@ export const dayFragmentShader = /* glsl */ `
       pane += uSunColor * pow(max(dot(r, uSunDir), 0.0), 220.0) * 7.0 * sunlit;
       // At night an understood building has people in.
       float on = step(0.45, hash21(paneId + 41.0)) * mix(0.25 * vSeen, 1.0, paint);
-      pane += vec3(1.0, 0.78, 0.45) * (0.6 + 1.2 * hash21(paneId + 51.0)) * on * uNight;
+      vec3 lamp = mix(vec3(1.0, 0.68, 0.32), vec3(0.7, 0.86, 1.0), step(0.82, hash21(paneId + 61.0)));
+      pane += lamp * (0.45 + 1.5 * hash21(paneId + 51.0)) * on * smoothstep(0.3, 0.9, uNight);
       color = mix(color, pane, glass);
     }
 
@@ -310,7 +311,7 @@ export const dayFragmentShader = /* glsl */ `
     // Mission marks: the building is washed in the mark's colour and its
     // edges glow; "broken" buildings are burnt out first.
     if (vMark.a > 0.5 && !spire) {
-      if (vMark.a > 1.5) color = vec3(luma(color)) * 0.12;
+      if (vMark.a > 1.5) color = vec3(min(luma(color), 0.8)) * 0.12;
       float beat = 0.75 + 0.25 * sin(uTime * 5.0);
       color = mix(color, vMark.rgb * (0.35 + 0.65 * luma(color)), vMark.a > 1.5 ? 0.25 : 0.5);
       color += vMark.rgb * (outline * 2.2 + roofFill * 0.25) * beat;

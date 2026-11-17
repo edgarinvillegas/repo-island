@@ -66,8 +66,35 @@ export const propFragmentShader = /* glsl */ `
     // The pale head of a lamp post shines at night.
     color += vPaint * uLampGlow * uNight * step(0.9, vPaint.r) * step(0.5, vPaint.g) * 6.0;
     // Tail lights.
-    color += vPaint * uLampGlow * uNight * step(0.3, vPaint.r) * step(vPaint.g, 0.02) * 5.0;
+    color += vPaint * uLampGlow * uNight * step(0.3, vPaint.r) * step(vPaint.g, 0.01) * 5.0;
     gl_FragColor = vec4(applyFog(color, vWorld), 1.0);
+    ${OUTPUT}
+  }
+`;
+
+/** The pool of light a lamp post throws on the ground at night. */
+const poolVertex = /* glsl */ `
+  varying vec2 vUv;
+  varying vec3 vWorld;
+  void main() {
+    vUv = uv;
+    vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+    vWorld = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+const poolFragment = /* glsl */ `
+  uniform float uNight;
+  uniform float uFogDensity;
+  varying vec2 vUv;
+  varying vec3 vWorld;
+  void main() {
+    float r = length(vUv - 0.5) * 2.0;
+    float pool = pow(max(1.0 - r, 0.0), 1.8) * smoothstep(0.35, 0.9, uNight);
+    if (pool < 0.003) discard;
+    float d = distance(cameraPosition, vWorld) * uFogDensity * 0.3;
+    gl_FragColor = vec4(vec3(1.0, 0.8, 0.5) * pool * 0.42 * exp(-d * d), 1.0);
     ${OUTPUT}
   }
 `;
@@ -185,12 +212,30 @@ export function DayProps({ world }: { world: LoadedWorld }) {
       turn: 0,
       tint: b.kind === 1 ? [0.5, 0.36, 0.26, 0] : [0.74, 0.75, 0.76, 0],
     }));
-    return { trees, lamps, boxes, materials: [material, lampMaterial, boxMaterial] };
+    // Light on the ground under each lamp's head, added to whatever is there.
+    const poolMaterial = new THREE.ShaderMaterial({
+      vertexShader: poolVertex,
+      fragmentShader: poolFragment,
+      uniforms: { uNight: sharedUniforms.uNight, uFogDensity: sharedUniforms.uFogDensity },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMaterial, props.lamps.length);
+    props.lamps.forEach((lamp, i) => {
+      matrix.makeScale(19, 1, 19).setPosition(lamp.x + Math.sin(lamp.turn) * 1.85, 0.07, lamp.z + Math.cos(lamp.turn) * 1.85);
+      pools.setMatrixAt(i, matrix);
+    });
+    pools.instanceMatrix.needsUpdate = true;
+    pools.frustumCulled = false;
+    pools.raycast = () => {};
+    pools.renderOrder = -5;
+    return { trees, lamps, boxes, pools, materials: [material, lampMaterial, boxMaterial, poolMaterial] };
   }, [world]);
 
   useEffect(
     () => () => {
-      for (const mesh of [meshes.trees, meshes.lamps, meshes.boxes]) {
+      for (const mesh of [meshes.trees, meshes.lamps, meshes.boxes, meshes.pools]) {
         mesh.geometry.dispose();
         mesh.dispose();
       }
@@ -203,6 +248,7 @@ export function DayProps({ world }: { world: LoadedWorld }) {
       <primitive object={meshes.trees} />
       <primitive object={meshes.lamps} />
       <primitive object={meshes.boxes} />
+      <primitive object={meshes.pools} />
     </>
   );
 }

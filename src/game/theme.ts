@@ -4,6 +4,7 @@
 // scene and the HUD redraw themselves because they are keyed by the look.
 import { create } from "zustand";
 import { buildFlows } from "../world/flowNet";
+import type { TimeOfDay } from "../world/day/sun";
 import { setPaletteTheme, type Theme } from "../world/palette";
 import { sharedUniforms } from "../world/shared";
 import { buildStreams } from "../world/streamNet";
@@ -30,13 +31,21 @@ interface ThemeState {
   theme: Theme;
   /** The sunny city as a miniature (tilt-shift blur). */
   miniature: boolean;
+  /** The hour shown in the sunny city, or a day that passes. */
+  timeOfDay: TimeOfDay | "cycle";
   setTheme(theme: Theme): void;
   setMiniature(on: boolean): void;
+  setTimeOfDay(time: TimeOfDay | "cycle"): void;
 }
 
 export const useTheme = create<ThemeState>((set, get) => ({
   theme: readSettings().theme,
   miniature: readSettings().miniature,
+  timeOfDay: readSettings().timeOfDay,
+  setTimeOfDay(time) {
+    writeSettings({ timeOfDay: time });
+    set({ timeOfDay: time });
+  },
   setMiniature(on) {
     writeSettings({ miniature: on });
     set({ miniature: on });

@@ -2,6 +2,7 @@
 // for the screen into text for the ear, the saved voice setting, and the hint
 // that helps the transcription spell the project's names.
 import type { WorldModel } from "../../graph/model";
+import { TIMES, type TimeOfDay } from "../../world/day/sun";
 import type { Theme } from "../../world/palette";
 
 export interface Settings {
@@ -13,15 +14,24 @@ export interface Settings {
   theme: Theme;
   /** The sunny city seen as a miniature: the top and bottom of the view are blurred. */
   miniature: boolean;
+  /** The hour the sunny city is shown at, or "cycle" for a day that passes. */
+  timeOfDay: TimeOfDay | "cycle";
 }
 
-export const DEFAULT_SETTINGS: Settings = { voice: false, ai: true, theme: "city", miniature: false };
+export const DEFAULT_SETTINGS: Settings = { voice: false, ai: true, theme: "city", miniature: false, timeOfDay: "afternoon" };
 
 /** The settings saved in the browser; anything unreadable gives the defaults. */
 export function parseSettings(raw: string | null | undefined): Settings {
   try {
-    const data = raw ? (JSON.parse(raw) as { voice?: unknown; ai?: unknown; theme?: unknown; miniature?: unknown } | null) : null;
-    return { voice: data?.voice === true, ai: data?.ai !== false, theme: data?.theme === "neon" ? "neon" : "city", miniature: data?.miniature === true };
+    const data = raw ? (JSON.parse(raw) as { voice?: unknown; ai?: unknown; theme?: unknown; miniature?: unknown; timeOfDay?: unknown } | null) : null;
+    const time = data?.timeOfDay;
+    return {
+      voice: data?.voice === true,
+      ai: data?.ai !== false,
+      theme: data?.theme === "neon" ? "neon" : "city",
+      miniature: data?.miniature === true,
+      timeOfDay: time === "cycle" || (typeof time === "string" && Object.hasOwn(TIMES, time)) ? (time as TimeOfDay | "cycle") : "afternoon",
+    };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
