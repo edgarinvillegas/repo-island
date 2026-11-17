@@ -24,6 +24,7 @@ export function SettingsPanel() {
   const available = useAi((s) => s.available);
   const aiOff = useAi((s) => s.off);
   const theme = useTheme((s) => s.theme);
+  const miniature = useTheme((s) => s.miniature);
   const { setOn, toggleSettings } = useVoice.getState();
   if (!open) return null;
   const mute = !ai && !hasBrowserVoice();
@@ -48,6 +49,17 @@ export function SettingsPanel() {
           </button>
         ))}
       </div>
+      {theme === "city" && (
+        <>
+          <label className="switch">
+            <input type="checkbox" role="switch" checked={miniature} onChange={(e) => useTheme.getState().setMiniature(e.target.checked)} />
+            <span>
+              <b>Miniature</b> {miniature ? "on" : "off"}
+            </span>
+          </label>
+          <p className="muted gap">Blurs the top and bottom of the view, so the city looks like a model on a table.</p>
+        </>
+      )}
       {available && (
         <>
           <label className="switch">

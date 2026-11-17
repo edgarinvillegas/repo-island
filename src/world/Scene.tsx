@@ -11,6 +11,7 @@ import { DayLights, DaySky } from "./day/DaySky";
 import { DayProps } from "./day/DayProps";
 import { DayStreets } from "./day/DayStreets";
 import { SunShadows } from "./day/Shadows";
+import { Traffic } from "./day/Traffic";
 import { DistrictFlows } from "./DistrictFlows";
 import { Effects } from "./Effects";
 import { Interior } from "./Interior";
@@ -68,6 +69,7 @@ function TourBeams({ world }: { world: LoadedWorld }) {
 export function Scene({ world }: { world: LoadedWorld }) {
   const interior = useGame((s) => s.interior);
   const theme = useTheme((s) => s.theme);
+  const miniature = useTheme((s) => s.miniature);
   // Indoors is the same dark diagram hall in both looks.
   const day = theme === "city" && !interior;
   return (
@@ -89,6 +91,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
         {theme === "city" ? <DayStreets world={world} /> : <Streets world={world} />}
         <City world={world} />
         {theme === "city" && <DayProps world={world} />}
+        {theme === "city" && <Traffic world={world} />}
         <Signs world={world} />
         <Beacons world={world} />
         <PingRing world={world} />
@@ -103,7 +106,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
       <LabelTracker world={world} />
       <LinkLabelTracker world={world} />
       <RideTagTracker world={world} />
-      <Effects day={day} />
+      <Effects day={day} miniature={miniature} />
     </Canvas>
   );
 }

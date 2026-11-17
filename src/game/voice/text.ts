@@ -11,15 +11,17 @@ export interface Settings {
   ai: boolean;
   /** The look of the world: a sunny city, unless the neon night was chosen. */
   theme: Theme;
+  /** The sunny city seen as a miniature: the top and bottom of the view are blurred. */
+  miniature: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { voice: false, ai: true, theme: "city" };
+export const DEFAULT_SETTINGS: Settings = { voice: false, ai: true, theme: "city", miniature: false };
 
 /** The settings saved in the browser; anything unreadable gives the defaults. */
 export function parseSettings(raw: string | null | undefined): Settings {
   try {
-    const data = raw ? (JSON.parse(raw) as { voice?: unknown; ai?: unknown; theme?: unknown } | null) : null;
-    return { voice: data?.voice === true, ai: data?.ai !== false, theme: data?.theme === "neon" ? "neon" : "city" };
+    const data = raw ? (JSON.parse(raw) as { voice?: unknown; ai?: unknown; theme?: unknown; miniature?: unknown } | null) : null;
+    return { voice: data?.voice === true, ai: data?.ai !== false, theme: data?.theme === "neon" ? "neon" : "city", miniature: data?.miniature === true };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

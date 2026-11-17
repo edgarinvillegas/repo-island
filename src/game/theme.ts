@@ -28,11 +28,19 @@ function apply(theme: Theme): void {
 
 interface ThemeState {
   theme: Theme;
+  /** The sunny city as a miniature (tilt-shift blur). */
+  miniature: boolean;
   setTheme(theme: Theme): void;
+  setMiniature(on: boolean): void;
 }
 
 export const useTheme = create<ThemeState>((set, get) => ({
   theme: readSettings().theme,
+  miniature: readSettings().miniature,
+  setMiniature(on) {
+    writeSettings({ miniature: on });
+    set({ miniature: on });
+  },
   setTheme(theme) {
     if (theme === get().theme) return;
     writeSettings({ theme });

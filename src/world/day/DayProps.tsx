@@ -36,7 +36,7 @@ const vertexShader = /* glsl */ `
   }
 `;
 
-const fragmentShader = /* glsl */ `
+export const propFragmentShader = /* glsl */ `
   varying vec3 vWorld;
   varying vec3 vNormal;
   varying vec3 vPaint;
@@ -64,14 +64,16 @@ const fragmentShader = /* glsl */ `
       color = dayLight(albedo, N, lit, 1.0);
     }
     // The pale head of a lamp post shines at night.
-    color += vPaint * uLampGlow * uNight * step(0.9, vPaint.r) * 6.0;
+    color += vPaint * uLampGlow * uNight * step(0.9, vPaint.r) * step(0.5, vPaint.g) * 6.0;
+    // Tail lights.
+    color += vPaint * uLampGlow * uNight * step(0.3, vPaint.r) * step(vPaint.g, 0.02) * 5.0;
     gl_FragColor = vec4(applyFog(color, vWorld), 1.0);
     ${OUTPUT}
   }
 `;
 
 /** Paints a geometry one colour and marks it as leaves or not, ready to be merged. */
-function painted(geometry: THREE.BufferGeometry, color: string, leaf: number): THREE.BufferGeometry {
+export function painted(geometry: THREE.BufferGeometry, color: string, leaf: number): THREE.BufferGeometry {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
   const count = g.getAttribute("position").count;
   const c = new THREE.Color(color);
@@ -125,14 +127,14 @@ export function DayProps({ world }: { world: LoadedWorld }) {
     const props = placeProps(world.layout, (id) => world.model.buildings.get(id)!);
     const material = new THREE.ShaderMaterial({
       vertexShader,
-      fragmentShader,
+      fragmentShader: propFragmentShader,
       uniforms: { ...sharedUniforms, uLampGlow: { value: 0 } },
     });
     const lampMaterial = material.clone();
     lampMaterial.uniforms = { ...sharedUniforms, uLampGlow: { value: 1 } };
     const boxMaterial = new THREE.ShaderMaterial({
       vertexShader: vertexShader.replace("float sway = aLeaf * position.y * 0.02;", "float sway = 0.0;").replace("vLeaf = aLeaf;", "vLeaf = 0.0;"),
-      fragmentShader,
+      fragmentShader: propFragmentShader,
       uniforms: { ...sharedUniforms, uLampGlow: { value: 0 } },
     });
     const matrix = new THREE.Matrix4();

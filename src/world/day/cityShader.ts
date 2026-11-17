@@ -262,7 +262,13 @@ export const dayFragmentShader = /* glsl */ `
       open = mix(0.6, 1.0, smoothstep(0.0, 7.0, y));
       outline = cornice;
       // Tanks and steel catch the sun.
-      if (isData) glow = uSunColor * pow(max(dot(reflect(V, N), uSunDir), 0.0), 24.0) * 0.5 * sunlit * detail;
+      if (isData) {
+        // Tanks are drawn as boxes but lit as drums: the normal swings across each face.
+        float across = clamp(u / width * 2.0, -1.0, 1.0);
+        vec3 tangent = alongZ ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+        N = normalize(N * sqrt(1.0 - 0.72 * across * across) + tangent * across * 0.85);
+        glow = uSunColor * pow(max(dot(reflect(V, N), uSunDir), 0.0), 18.0) * 0.6 * sunlit * detail;
+      }
     }
 
     vec3 color = dayLight(albedo, N, sunlit, open) + glow;

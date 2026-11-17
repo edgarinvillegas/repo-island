@@ -237,3 +237,32 @@ describe("the sunny look", () => {
     }
   });
 });
+
+describe("traffic in the sunny look", () => {
+  it("drives cars round blocks and districts, on the road, the same every time", async () => {
+    const { planTraffic, LANE } = await import("../src/world/day/trafficPlan");
+    const { layoutWorld, LAYOUT } = await import("../src/world/layout");
+    const { buildModel } = await import("../src/graph/model");
+    const { parseGraph } = await import("../src/graph/load");
+    const fixtures = await import("./fixtures");
+    for (const graph of [fixtures.codebaseGraph, fixtures.largeGraph(), fixtures.tinyGraph]) {
+      const layout = layoutWorld(buildModel(parseGraph(graph, "w").graph));
+      const plan = planTraffic(layout);
+      expect(planTraffic(layout)).toEqual(plan);
+      expect(plan.cars.length).toBeGreaterThan(0);
+      expect(plan.cars.length).toBeLessThanOrEqual(420);
+      // A lane is inside its half of the road: never on the pavement, never over the centre line.
+      expect(LANE.street).toBeLessThan(LAYOUT.street / 2);
+      expect(LANE.avenue).toBeGreaterThan(LAYOUT.street / 2);
+      expect(LANE.avenue).toBeLessThan(LAYOUT.avenue / 2 + LAYOUT.street / 2);
+      const rects = layout.districts.flatMap((d) => [{ r: d.rect, out: LANE.avenue }, ...d.blocks.map((b) => ({ r: b.rect, out: LANE.street }))]);
+      for (const car of plan.cars) {
+        expect(car.phase).toBeGreaterThanOrEqual(0);
+        expect(car.phase).toBeLessThan(1);
+        const loop = rects.find(({ r, out }) => Math.abs(r.x + r.w / 2 - car.cx) < 1e-6 && Math.abs(r.z + r.d / 2 - car.cz) < 1e-6 && Math.abs(r.w / 2 + out - car.hw) < 1e-6);
+        expect(loop).toBeDefined();
+      }
+      expect(plan.flocks).toHaveLength(3);
+    }
+  });
+});
