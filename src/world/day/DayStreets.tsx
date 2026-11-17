@@ -121,7 +121,7 @@ const fragmentShader = /* glsl */ `
       // The island: a beach round the rim, grass inside.
       float in_ = inside(vLocal, vHalf, 60.0);
       if (in_ < 0.0) discard;
-      float blades = mix(0.5, hash21(floor(vWorld.xz * 3.0)), fine(0.33));
+      float blades = mix(0.5, vnoise(vWorld.xz * 7.0) * 0.6 + vnoise(vWorld.xz * 19.0) * 0.4, fine(0.2));
       float meadow = vnoise(vWorld.xz * 0.045) * 0.65 + vnoise(vWorld.xz * 0.31) * 0.35;
       vec3 grass = mix(vec3(0.17, 0.36, 0.1), vec3(0.34, 0.47, 0.14), meadow) * (0.85 + 0.3 * blades);
       vec3 sand = vec3(0.82, 0.74, 0.55) * (0.92 + 0.16 * blades);
@@ -142,7 +142,7 @@ const fragmentShader = /* glsl */ `
       float road = 1.0 - smoothstep(ring - 0.02, ring + 0.02 + fwidth(edge), edge);
       vec2 slab = abs(fract(vWorld.xz / 2.0) - 0.5);
       float joint = (1.0 - smoothstep(0.0, 0.02 + fwidth(vWorld.x) * 0.5, 0.5 - max(slab.x, slab.y))) * fine(2.0);
-      float speck = mix(0.5, hash21(floor(vWorld.xz * 5.0)), fine(0.2));
+      float speck = mix(0.5, vnoise(vWorld.xz * 11.0), fine(0.2));
       vec3 paving = mix(vec3(0.66, 0.65, 0.62), vHue, 0.1) * (0.9 + 0.14 * speck + 0.1 * vnoise(vWorld.xz * 0.2));
       paving *= 1.0 - 0.22 * joint;
       // The kerb: a pale stone edge with the district's colour along it.

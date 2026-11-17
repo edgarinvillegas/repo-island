@@ -18,7 +18,10 @@ export const SHADOW_PARS = /* glsl */ `
   float sunShadow(vec3 worldPos, vec3 normal) {
     if (uShadowTexel.z < 0.5) return 1.0;
     // Looked up a little off the surface, so a wall does not shade itself.
-    vec4 p = uShadowMatrix * vec4(worldPos + normal * uShadowTexel.y * 1.6, 1.0);
+    // The more a surface is side-on to the sun, the further off: there one
+    // texel of the picture is stretched over a long strip of wall.
+    float side = 1.0 - clamp(dot(normal, uSunDir), 0.0, 1.0);
+    vec4 p = uShadowMatrix * vec4(worldPos + normal * uShadowTexel.y * (1.6 + 7.0 * side * side), 1.0);
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
     float depth = p.z - 0.00035;
     float t = uShadowTexel.x;
@@ -33,6 +36,8 @@ export const SHADOW_PARS = /* glsl */ `
     sum += shadowTap(p.xy + vec2(-t, t), depth);
     sum += shadowTap(p.xy + vec2(t, -t), depth);
     sum += shadowTap(p.xy - vec2(t, t), depth);
-    return sum / 10.0;
+    // Past the edge of the picture there are no shadows: fade out before it.
+    float rim = max(abs(p.x - 0.5), abs(p.y - 0.5));
+    return mix(sum / 10.0, 1.0, smoothstep(0.44, 0.5, rim));
   }
 `;

@@ -1,6 +1,7 @@
 // Takes the picture the shadows are read from: the city's depth as seen from
-// the sun, drawn once a frame before the view itself. A small city fits whole;
-// in a large one the picture follows the player.
+// the sun, drawn once a frame before the view itself. At street level it
+// covers the streets around the player, for crisp edges; as the view rises it
+// widens, up to the whole city.
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
@@ -10,8 +11,10 @@ import { sharedUniforms } from "../shared";
 import { CASTER_LAYER } from "./shadow";
 
 const SIZE = 4096;
-/** Widest area one picture may cover and still give crisp shadows, as a radius in metres. */
-const MAX_RADIUS = 620;
+/** Widest area one picture may cover, as a radius in metres. */
+const MAX_RADIUS = 900;
+/** The area covered at street level. */
+const NEAR_RADIUS = 250;
 
 export function SunShadows({ world }: { world: LoadedWorld }) {
   const pass = useMemo(() => {
@@ -47,8 +50,9 @@ export function SunShadows({ world }: { world: LoadedWorld }) {
   useFrame(({ gl, scene }) => {
     const { camera, target, material } = pass;
     const sun = sharedUniforms.uSunDir.value;
-    const whole = city.radius <= MAX_RADIUS;
-    const radius = whole ? city.radius : Math.min(MAX_RADIUS, Math.max(320, live.distance * 1.3 + 260));
+    const wanted = NEAR_RADIUS + Math.max(0, live.distance - 12) * 1.6;
+    const whole = wanted >= city.radius && city.radius <= MAX_RADIUS;
+    const radius = whole ? city.radius : Math.min(MAX_RADIUS, wanted);
     const centre = scratch.centre.set(whole ? city.x : live.x, 0, whole ? city.z : live.z);
     const reach = radius + city.height + 200;
 

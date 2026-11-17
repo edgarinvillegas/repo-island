@@ -48,7 +48,7 @@ const KEYS: Key[] = [
   { hour: 6.5, elevation: 3, sun: [1.2, 0.5, 0.2], ambient: [0.2, 0.22, 0.34], zenith: [0.06, 0.13, 0.36], horizon: [0.7, 0.45, 0.3], glow: [1.3, 0.55, 0.2], night: 0.5 },
   { hour: 8.5, elevation: 24, sun: [1.4, 1.16, 0.9], ambient: [0.33, 0.43, 0.6], zenith: [0.09, 0.26, 0.62], horizon: [0.6, 0.74, 0.88], glow: [0.9, 0.75, 0.5], night: 0 },
   { hour: 12.5, elevation: 62, sun: [1.5, 1.42, 1.3], ambient: [0.36, 0.48, 0.68], zenith: [0.07, 0.24, 0.66], horizon: [0.56, 0.74, 0.92], glow: [0.7, 0.7, 0.65], night: 0 },
-  { hour: 16.5, elevation: 27, sun: [1.5, 1.2, 0.86], ambient: [0.34, 0.43, 0.6], zenith: [0.085, 0.25, 0.6], horizon: [0.66, 0.75, 0.84], glow: [1.0, 0.76, 0.46], night: 0 },
+  { hour: 16.5, elevation: 27, sun: [1.5, 1.2, 0.86], ambient: [0.34, 0.43, 0.6], zenith: [0.07, 0.23, 0.6], horizon: [0.5, 0.67, 0.87], glow: [1.0, 0.76, 0.46], night: 0 },
   { hour: 19, elevation: 5, sun: [1.35, 0.62, 0.26], ambient: [0.26, 0.26, 0.38], zenith: [0.07, 0.14, 0.4], horizon: [0.85, 0.5, 0.3], glow: [1.5, 0.6, 0.22], night: 0.25 },
   { hour: 20.5, elevation: 12, sun: [0.1, 0.14, 0.24], ambient: [0.05, 0.065, 0.13], zenith: [0.01, 0.018, 0.06], horizon: [0.12, 0.1, 0.16], glow: [0.1, 0.09, 0.12], night: 1 },
   { hour: 24, elevation: 38, sun: [0.1, 0.14, 0.24], ambient: [0.035, 0.05, 0.1], zenith: [0.004, 0.008, 0.026], horizon: [0.03, 0.045, 0.1], glow: [0.05, 0.07, 0.12], night: 1 },

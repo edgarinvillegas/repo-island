@@ -84,14 +84,14 @@ export const DAY_PARS = /* glsl */ `
     vec3 color = mix(uSkyHorizon, uSkyZenith, pow(up, 0.42));
     float toSun = max(dot(dir, uSunDir), 0.0);
     // The air glows around the sun, most of all low over the horizon.
-    color += uSunGlow * (0.3 * pow(toSun, 5.0) + 0.9 * pow(toSun, 40.0)) * (1.0 - 0.65 * up);
+    color += uSunGlow * (0.16 * pow(toSun, 5.0) + 0.7 * pow(toSun, 48.0)) * (1.0 - 0.65 * up);
     return color;
   }
 
   /** Distance fades to the colour of the horizon behind it, so far things join the sky. */
   vec3 applyFog(vec3 color, vec3 worldPos) {
     vec3 ray = worldPos - cameraPosition;
-    float d = length(ray) * uFogDensity * 0.42;
+    float d = length(ray) * uFogDensity * 0.3;
     vec3 haze = skyColor(normalize(vec3(ray.x, 0.0, ray.z) + vec3(0.0, 0.02, 0.0) * length(ray.xz)));
     return mix(haze, clamp(color, 0.0, 40.0), exp(-d * d));
   }
@@ -122,7 +122,7 @@ export const DAY_PARS = /* glsl */ `
   float cloudCover(vec2 p) {
     p += vec2(uTime * 0.0042, uTime * 0.0017);
     float n = fbm(p) + 0.45 * fbm(p * 0.27 + 31.0) - 0.2;
-    return smoothstep(0.5, 0.82, n);
+    return smoothstep(0.57, 0.88, n);
   }
 
   /** 0..1: sunlight left on the ground under the clouds. */

@@ -59,7 +59,7 @@ const fragmentShader = /* glsl */ `
       float dapple = 0.82 + 0.36 * vnoise(vWorld.xz * 2.3 + vWorld.y * 1.7);
       // Darker inside and underneath.
       float depth = mix(0.55, 1.0, smoothstep(-0.5, 0.5, N.y));
-      color = albedo * dapple * (uSunColor * sun + uAmbient * 0.75 * depth);
+      color = albedo * dapple * (uSunColor * sun + (uAmbient * 0.9 + uSunColor * 0.08) * depth);
     } else {
       color = dayLight(albedo, N, lit, 1.0);
     }

@@ -40,7 +40,7 @@ export const dayFragmentShader = /* glsl */ `
     vec3 sky = skyColor(normalize(vec3(r.x, max(r.y, 0.0), r.z)));
     // Clouds, coarser than the real ones: a mirror this small shows no more.
     vec2 p = (cameraPosition.xz + r.xz / max(r.y, 0.06) * CLOUD_HEIGHT) / CLOUD_SCALE + vec2(uTime * 0.0042, uTime * 0.0017);
-    float cover = smoothstep(0.5, 0.82, vnoise(p) * 0.55 + vnoise(p * 2.03 + 17.3) * 0.3 + vnoise(p * 4.1 + 5.0) * 0.15 + 0.45 * vnoise(p * 0.27 + 31.0) - 0.2);
+    float cover = smoothstep(0.57, 0.88, vnoise(p) * 0.55 + vnoise(p * 2.03 + 17.3) * 0.3 + vnoise(p * 4.1 + 5.0) * 0.15 + 0.45 * vnoise(p * 0.27 + 31.0) - 0.2);
     sky = mix(sky, uSunColor * 0.7 + uAmbient * 0.6, cover * 0.85 * smoothstep(0.0, 0.15, r.y));
     // A skyline of other buildings, lower or higher by direction.
     float turn = atan(r.z, r.x);
@@ -99,7 +99,7 @@ export const dayFragmentShader = /* glsl */ `
       float aa = fwidth(edge);
       float rimWidth = 0.6 + landmark * 0.5;
       float rim = 1.0 - smoothstep(rimWidth, rimWidth + aa * 1.5 + 0.05, edge);
-      float grain = mix(hash21(floor(vWorld.xz * 2.5)), 0.5, smoothstep(0.15, 0.6, fwidth(vWorld.x) * 2.5));
+      float grain = mix(vnoise(vWorld.xz * 5.0), 0.5, smoothstep(0.15, 0.6, fwidth(vWorld.x) * 2.5));
       vec2 tile = abs(fract(vWorld.xz / 5.0) - 0.5);
       float joint = (1.0 - smoothstep(0.0, 0.03 + fwidth(vWorld.x) * 0.4, 0.5 - max(tile.x, tile.y))) * (1.0 - smoothstep(0.1, 0.5, fwidth(vWorld.x)));
       vec3 deck = vec3(0.5, 0.5, 0.49) * (0.9 + 0.2 * grain);
