@@ -7,6 +7,7 @@ import { lessonScoreId, useAi, type LessonState } from "../game/ai/store";
 import { SCORE } from "../game/missions/play";
 import { useGame, type LoadedWorld } from "../game/store";
 import { CodeExcerpt } from "./Indoors";
+import { OracleFace } from "./OracleFace";
 import { TalkButton } from "./Voice";
 
 const SUGGESTIONS_AT = ["What does this file do, and who depends on it?", "How does a request get to this file?"];
@@ -114,6 +115,7 @@ export function OraclePanel({ world }: { world: LoadedWorld }) {
   return (
     <aside className="oracle" aria-label="Oracle">
       <header>
+        <OracleFace />
         <div>
           <p className="kicker">Oracle · {status.model}</p>
           <h2>{focus ? `Ask about ${focus.label}` : `Ask about ${world.model.name}`}</h2>

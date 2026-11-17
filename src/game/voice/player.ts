@@ -21,6 +21,74 @@ export interface SpeechResult {
   blocked?: boolean;
 }
 
+/*
+ * Loudness of the voice, for the oracle's face. OpenAI's speech is routed
+ * through one shared AudioContext and an analyser. Once an element is routed its
+ * sound comes out only through the context, so this is done only when the
+ * context is running; any failure leaves the element playing the plain way.
+ */
+let context: AudioContext | null = null;
+let analyser: AnalyserNode | null = null;
+let samples: Float32Array<ArrayBuffer> | null = null;
+/** Speeches routed through the analyser right now. */
+let metered = 0;
+
+/** Creates the context on first use and asks it to run. Call it from the click or key that starts a speech. */
+function wakeContext(): void {
+  try {
+    if (!context) {
+      const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Context) return;
+      context = new Context();
+    }
+    if (context.state === "suspended") void context.resume().catch(() => {});
+  } catch {
+    context = null;
+  }
+}
+
+/** Routes the element through the analyser. Returns how to undo it, or null when the sound must play the plain way. */
+function meter(audio: HTMLAudioElement): (() => void) | null {
+  try {
+    if (!context || context.state !== "running") return null;
+    if (!analyser) {
+      analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      samples = new Float32Array(analyser.fftSize);
+      analyser.connect(context.destination);
+    }
+    const source = context.createMediaElementSource(audio);
+    source.connect(analyser);
+    metered++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      metered--;
+      try {
+        source.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether `voiceLevel` is measuring a speech right now (else the face flaps on a timer). */
+export const voiceMetered = (): boolean => metered > 0;
+
+/** How loud OpenAI's voice is at this moment, 0 to 1; 0 when nothing plays. */
+export function voiceLevel(): number {
+  if (metered === 0 || !analyser || !samples) return 0;
+  analyser.getFloatTimeDomainData(samples);
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+  // Speech sits around 0.05 to 0.25 RMS; stretch it so the beak uses its range.
+  return Math.min(1, Math.sqrt(sum / samples.length) * 4);
+}
+
 const reason = (error: unknown, fallback: string): string => (error instanceof Error && error.message ? error.message : fallback);
 
 /**
@@ -33,9 +101,13 @@ export function serverSpeech(request: SpeakRequest): Speech {
   const audio = new Audio();
   let stopped = false;
   let url: string | null = null;
+  let unmeter: (() => void) | null = null;
+  wakeContext();
   /** Ends the wait for the sound's end: playing was refused, or the speech was stopped. */
   let fail: (error: unknown) => void = () => {};
   const cleanUp = () => {
+    unmeter?.();
+    unmeter = null;
     audio.pause();
     audio.removeAttribute("src");
     if (url) URL.revokeObjectURL(url);
@@ -61,6 +133,7 @@ export function serverSpeech(request: SpeakRequest): Speech {
       });
       // An unhandled rejection must not escape when the stream fails first.
       ended.catch(() => {});
+      unmeter = meter(audio);
       const streams = typeof MediaSource !== "undefined" && MediaSource.isTypeSupported("audio/mpeg");
       if (streams) {
         const media = new MediaSource();
@@ -111,6 +184,8 @@ export function serverSpeech(request: SpeakRequest): Speech {
       stopped = true;
       controller.abort();
       audio.pause();
+      unmeter?.();
+      unmeter = null;
       fail(new Error("stopped"));
     },
     done,

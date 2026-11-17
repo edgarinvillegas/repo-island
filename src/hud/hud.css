@@ -2622,6 +2622,137 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+.oracle header > div:not(.oracle-face) {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The oracle's face: a snowy owl. The mood on the element picks the pose. */
+.oracle-face {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  background: #0b0814;
+  border: 1px solid var(--neon);
+  border-radius: 12px;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--neon) 45%, transparent);
+}
+
+.oracle-face svg {
+  display: block;
+}
+
+.oracle-face .head {
+  transform-box: view-box;
+  transform-origin: 36px 62px;
+  transition: transform 0.45s ease;
+}
+
+.oracle-face .eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.3s ease;
+}
+
+.oracle-face .pupil {
+  transition: transform 0.4s ease;
+}
+
+.oracle-face .lid {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+}
+
+.oracle-face.blinking .lid {
+  animation: face-blink 0.16s ease-in-out;
+}
+
+@keyframes face-blink {
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* Idle: a small tilt now and then. */
+.oracle-face[data-mood="idle"] .head {
+  animation: face-idle 17s ease-in-out infinite;
+}
+
+@keyframes face-idle {
+  0%,
+  38%,
+  58%,
+  100% {
+    transform: rotate(0deg);
+  }
+  44%,
+  52% {
+    transform: rotate(-5deg);
+  }
+  80%,
+  86% {
+    transform: rotate(0deg);
+  }
+  83% {
+    transform: rotate(4deg);
+  }
+}
+
+/* Listening: eyes wide, leaning in, the frame pulses. */
+.oracle-face[data-mood="listening"] {
+  animation: face-pulse 1.1s ease-in-out infinite;
+}
+
+.oracle-face[data-mood="listening"] .head {
+  transform: translateY(1.5px) scale(1.07);
+}
+
+.oracle-face[data-mood="listening"] .eye {
+  transform: scale(1.16);
+}
+
+@keyframes face-pulse {
+  50% {
+    box-shadow: 0 0 18px 2px color-mix(in srgb, var(--neon) 80%, transparent);
+  }
+}
+
+/* Thinking: eyes up and to one side, a slow tilt. */
+.oracle-face[data-mood="thinking"] .pupil {
+  transform: translate(2.4px, -2.8px);
+}
+
+.oracle-face[data-mood="thinking"] .head {
+  animation: face-think 3.6s ease-in-out infinite alternate;
+}
+
+@keyframes face-think {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(-8deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oracle-face,
+  .oracle-face .head,
+  .oracle-face .lid {
+    animation: none !important;
+  }
+  .oracle-face .head,
+  .oracle-face .eye,
+  .oracle-face .pupil {
+    transition: none;
+  }
+  .oracle-face[data-mood="thinking"] .head {
+    transform: rotate(-6deg);
+  }
+}
+
 .oracle .close,
 .lesson-card .close {
   flex: none;

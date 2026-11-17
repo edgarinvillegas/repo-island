@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import { afterAll, describe, expect, it } from "vitest";
 import { AI_DEFAULTS, aiConfig, audioExtension, cachePath, createAi, SPEECH_CHARS, speechText } from "../server/ai";
 import { GAME_GUIDE, oracleContext } from "../src/game/ai/context";
+import { beakPosition, beakStep, faceMood } from "../src/game/voice/face";
 import { listenHint, narration, parseSettings, sentences, speakable } from "../src/game/voice/text";
 import { parseGraph } from "../src/graph/load";
 import { buildModel } from "../src/graph/model";
@@ -247,5 +248,43 @@ describe("voice on the server", () => {
     expect((await off.post("/api/ai/speak", JSON.stringify({ world: "shop", text: "Hello." }), "application/json")).status).toBe(404);
     expect((await off.post("/api/ai/transcribe", Buffer.alloc(900), "audio/webm")).status).toBe(404);
     expect(off.sent).toHaveLength(0);
+  });
+});
+
+describe("the oracle's face", () => {
+  const quiet = { phase: "idle", speaking: false, busy: false } as const;
+
+  it("picks a mood for each row of the table", () => {
+    expect(faceMood(quiet)).toBe("idle");
+    expect(faceMood({ ...quiet, phase: "starting" })).toBe("listening");
+    expect(faceMood({ ...quiet, phase: "recording" })).toBe("listening");
+    expect(faceMood({ ...quiet, phase: "transcribing" })).toBe("thinking");
+    expect(faceMood({ ...quiet, busy: true })).toBe("thinking");
+    expect(faceMood({ ...quiet, speaking: true })).toBe("speaking");
+  });
+
+  it("puts listening before speaking before thinking", () => {
+    expect(faceMood({ phase: "recording", speaking: true, busy: true })).toBe("listening");
+    expect(faceMood({ phase: "starting", speaking: false, busy: true })).toBe("listening");
+    expect(faceMood({ phase: "idle", speaking: true, busy: true })).toBe("speaking");
+    expect(faceMood({ phase: "transcribing", speaking: true, busy: false })).toBe("speaking");
+  });
+
+  it("opens the beak faster than it closes it, within 0 and 1", () => {
+    const up = beakStep(1, 0, 33);
+    const down = 1 - beakStep(0, 1, 33);
+    expect(up).toBeGreaterThan(0.4);
+    expect(up).toBeGreaterThan(down);
+    expect(beakStep(0.5, 0.5, 16)).toBeCloseTo(0.5);
+    let opening = 0;
+    for (let i = 0; i < 200; i++) opening = beakStep(i % 2 ? 5 : -5, opening, 16);
+    expect(opening).toBeGreaterThanOrEqual(0);
+    expect(opening).toBeLessThanOrEqual(1);
+    expect(beakStep(NaN, NaN, NaN)).toBe(0);
+    expect(beakStep(1, 0, 0)).toBe(0);
+  });
+
+  it("draws the beak in four positions", () => {
+    expect([0, 0.1, 0.4, 0.6, 0.9, 1, 2].map(beakPosition)).toEqual([0, 0, 1 / 3, 2 / 3, 1, 1, 1]);
   });
 });
