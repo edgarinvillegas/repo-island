@@ -12,7 +12,7 @@ import { live } from "../player/live";
 import { LINK_COLORS } from "./palette";
 import { OUTPUT, OVERLAY, overlayBlending, sharedUniforms } from "./shared";
 import { rideOptionsOf } from "./RideTags";
-import { beamStreams, PING, pingFrom } from "./streamNet";
+import { beamStreams, PING, pingFrom, RIDE_OPTIONS } from "./streamNet";
 
 /** Ambient traffic shows within this distance of the player and fades out beyond. */
 export const TRAFFIC = { near: 260, far: 480 };
@@ -244,12 +244,13 @@ export function Streams({ world }: { world: LoadedWorld }) {
     }
     // At a building, the streams that can be ridden from it show up.
     if (atBuildingId && !mapView && !rideMenu) raise(out.get(atBuildingId), 0.3, "out");
-    // The one being pointed at flares; the others step back.
+    // The numbered ones bright, the rest of the list faint; the one pointed at flares.
     if (rideMenu) {
-      for (const option of rideOptionsOf(world, atBuildingId ?? selectedId)) {
-        const level = rideFocus === null ? 0.8 : option.stream === rideFocus ? 1.8 : 0.3;
+      rideOptionsOf(world, atBuildingId ?? selectedId).forEach((option, index) => {
+        const numbered = index < RIDE_OPTIONS;
+        const level = option.stream === rideFocus ? 1.8 : rideFocus === null ? (numbered ? 0.8 : 0.22) : numbered ? 0.3 : 0.14;
         raise([option.stream], level, option.reverse ? "in" : "out");
-      }
+      });
     }
     if (ridingStream !== null) raise([ridingStream], 1.2, ridingBack ? "in" : "out");
     // A path the oracle lit: the stream of each step, whichever way its link runs.

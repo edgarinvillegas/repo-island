@@ -2339,6 +2339,21 @@ kbd {
   margin: 8px 0;
   padding: 0;
   list-style: none;
+  /* Every link is listed: a long list scrolls. */
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Rows past the ninth have no number key: a blank of the same width keeps the names in line. */
+.ride-menu .no-key {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 18px;
+}
+
+.ride-menu li.extra button {
+  opacity: 0.8;
 }
 
 .ride-menu li button {

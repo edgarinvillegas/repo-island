@@ -275,3 +275,27 @@ describe("beams of an inspected building", () => {
     expect([...beamStreams(streams, model, ordinary)].sort()).toEqual(own.sort());
   });
 });
+
+describe("the full ride list", () => {
+  it("lists every stream of a building once: the numbered options first, then the rest of uses, used by, and other links", async () => {
+    const { rideList, rideOptions } = await import("../src/world/streamNet");
+    const stream = (index: number, source: string, target: string, kind = "uses") => ({ index, kind, link: { source, target } }) as never;
+    const list = [
+      stream(0, "hub", "a"),
+      stream(1, "hub", "b"),
+      stream(2, "hub", "readme", "docs"),
+      stream(3, "x", "hub"),
+      stream(4, "y", "hub"),
+      stream(5, "hub", "c"),
+      stream(6, "spec", "hub", "tests"),
+    ];
+    const network = { list, out: new Map([["hub", [0, 1, 2, 5]]]), in: new Map([["hub", [3, 4, 6]]]), byLink: new Map() };
+    const rank = (id: string) => ({ a: 1, b: 5, c: 3, x: 2, y: 9, readme: 4, spec: 1 })[id] ?? 0;
+    const full = rideList(network, rank, "hub");
+    expect(full.map((o) => o.stream).sort()).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(full.slice(0, 5)).toEqual(rideOptions(network, rank, "hub"));
+    expect(full.slice(5).map((o) => o.otherId)).toEqual(["readme", "spec"]);
+    expect(full.find((o) => o.otherId === "spec")!.reverse).toBe(true);
+    expect(rideList(network, rank, "nobody")).toEqual([]);
+  });
+});

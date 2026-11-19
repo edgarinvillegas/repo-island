@@ -9,6 +9,7 @@ import { CAMERA } from "../player/camera";
 import { DistrictLabels } from "../world/Labels";
 import { LinkLabels } from "../world/LinkLabels";
 import { LINK_COLORS, districtHue } from "../world/palette";
+import { RIDE_OPTIONS } from "../world/streamNet";
 import { RideTags, useRideOptions } from "../world/RideTags";
 import { CodeViewer } from "./CodeViewer";
 import { DistrictFlowCard } from "./DistrictFlowCard";
@@ -160,17 +161,20 @@ function RideMenu({ world }: { world: LoadedWorld }) {
         <ol>
           {options.map((option, index) => {
             const other = world.model.buildings.get(option.otherId)!;
+            const stream = world.streams.list[option.stream];
+            const uses = stream.kind === "uses";
             return (
-              <li key={option.stream}>
+              <li key={option.stream} className={index < RIDE_OPTIONS ? undefined : "extra"}>
                 <button
                   type="button"
+                  ref={option.stream === focus ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
                   className={option.stream === focus ? "focus" : undefined}
-                  style={{ "--dir": option.reverse ? LINK_COLORS.in : LINK_COLORS.out } as React.CSSProperties}
+                  style={{ "--dir": uses ? (option.reverse ? LINK_COLORS.in : LINK_COLORS.out) : LINK_COLORS.other } as React.CSSProperties}
                   onPointerEnter={() => focusRide(option.stream, true)}
                   onClick={() => rideStreamFrom(option.stream, option.reverse)}
                 >
-                  <kbd>{index + 1}</kbd>
-                  <span>{option.reverse ? "used by" : "uses"}</span>
+                  {index < RIDE_OPTIONS ? <kbd>{index + 1}</kbd> : <i className="no-key" aria-hidden="true" />}
+                  <span>{uses ? (option.reverse ? "used by" : "uses") : stream.type}</span>
                   <strong>{other.label}</strong>
                 </button>
               </li>
@@ -179,7 +183,7 @@ function RideMenu({ world }: { world: LoadedWorld }) {
         </ol>
       )}
       <p className="muted">
-        <kbd>1</kbd>–<kbd>{Math.max(1, options.length)}</kbd> ride · {locked ? "aim the dot at a beam" : "point at a beam or a row"}{" "}
+        <kbd>1</kbd>–<kbd>{Math.max(1, Math.min(RIDE_OPTIONS, options.length))}</kbd> ride{options.length > RIDE_OPTIONS ? " (the rest: click)" : ""} · {locked ? "aim the dot at a beam" : "point at a beam or a row"}{" "}
         and click · <kbd>R</kbd> roof (beams fan out there) or street · <kbd>T</kbd> close
       </p>
     </aside>

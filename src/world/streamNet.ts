@@ -258,6 +258,30 @@ export function rideOptions(
   return [...first, ...back.slice(0, max - first.length)];
 }
 
+/**
+ * Every stream of a building, for the full ride list: the numbered options of
+ * `rideOptions` first, then the rest of what it uses, the rest of what uses
+ * it, then tests, docs, setup and other links, each group most important first.
+ */
+export function rideList(network: StreamNetwork, rank: (buildingId: string) => number, id: string): RideOption[] {
+  const first = rideOptions(network, rank, id);
+  const shown = new Set(first.map((option) => option.stream));
+  const rest = (indices: number[] | undefined, reverse: boolean, uses: boolean): RideOption[] =>
+    (indices ?? [])
+      .filter((index) => !shown.has(index) && (network.list[index].kind === "uses") === uses)
+      .map((index) => {
+        const { link } = network.list[index];
+        return { stream: index, reverse, otherId: reverse ? link.source : link.target };
+      })
+      .sort((x, y) => rank(y.otherId) - rank(x.otherId) || x.otherId.localeCompare(y.otherId));
+  const out = network.out.get(id);
+  const into = network.in.get(id);
+  const others = [...rest(out, false, false), ...rest(into, true, false)].sort(
+    (x, y) => rank(y.otherId) - rank(x.otherId) || x.otherId.localeCompare(y.otherId),
+  );
+  return [...first, ...rest(out, false, true), ...rest(into, true, true), ...others];
+}
+
 export const RIDE = {
   speed: 65,
   minSeconds: 1.6,

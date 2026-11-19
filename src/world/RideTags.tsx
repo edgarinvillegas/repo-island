@@ -12,12 +12,13 @@ import { importance } from "../graph/connections";
 import { useGame, type LoadedWorld } from "../game/store";
 import { placeLabels, type LabelAnchor } from "./LinkLabels";
 import { LINK_COLORS } from "./palette";
-import { rideOptions, type RideOption, type Stream } from "./streamNet";
+import { RIDE_OPTIONS, rideList, type RideOption, type Stream } from "./streamNet";
 
 /** The streams offered for riding from a building, in list order. */
 export function rideOptionsOf(world: LoadedWorld, fromId: string | null): RideOption[] {
   if (!fromId || !world.model.buildings.has(fromId)) return [];
-  return rideOptions(world.streams, (id) => importance(world.model.buildings.get(id)!), fromId);
+  // Every stream of the building; the first RIDE_OPTIONS have number keys.
+  return rideList(world.streams, (id) => importance(world.model.buildings.get(id)!), fromId);
 }
 
 /** The options of the open ride list; empty while it is closed. */
@@ -36,7 +37,7 @@ export function RideTags({ world }: { world: LoadedWorld }) {
   const focus = useGame((s) => s.rideFocus?.stream ?? null);
   return (
     <div className="link-labels">
-      {options.map((option, index) => (
+      {options.slice(0, RIDE_OPTIONS).map((option, index) => (
         <span
           key={option.stream}
           className={option.stream === focus ? "link-label ride-tag focus" : "link-label ride-tag"}
@@ -94,7 +95,8 @@ export function RideTagTracker({ world }: { world: LoadedWorld }) {
   const options = useRideOptions(world);
   const anchors = useMemo(
     () =>
-      options.map((option): LabelAnchor => {
+      // Only the numbered options carry a badge.
+      options.slice(0, RIDE_OPTIONS).map((option): LabelAnchor => {
         const stream = world.streams.list[option.stream];
         const end = option.reverse ? stream.from : stream.to;
         return { id: String(option.stream), point: new THREE.Vector3(end.x, end.y + 3, end.z) };
@@ -113,7 +115,7 @@ export function RideTagTracker({ world }: { world: LoadedWorld }) {
   }, []);
 
   useFrame(({ camera, size, gl }) => {
-    if (anchors.length === 0) {
+    if (options.length === 0) {
       if (gl.domElement.style.cursor) gl.domElement.style.cursor = "";
       return;
     }
