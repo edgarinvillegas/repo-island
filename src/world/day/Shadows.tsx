@@ -6,6 +6,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { LoadedWorld } from "../../game/store";
+import { useGame } from "../../game/store";
 import { live } from "../../player/live";
 import { sharedUniforms } from "../shared";
 import { CASTER_LAYER } from "./shadow";
@@ -50,8 +51,10 @@ export function SunShadows({ world }: { world: LoadedWorld }) {
   useFrame(({ gl, scene }) => {
     const { camera, target, material } = pass;
     const sun = sharedUniforms.uSunDir.value;
-    const wanted = NEAR_RADIUS + Math.max(0, live.distance - 12) * 1.6;
-    const whole = wanted >= city.radius && city.radius <= MAX_RADIUS;
+    // Indoors only the hall matters: a small picture, so its shadows are sharp.
+    const indoors = useGame.getState().interior !== null;
+    const wanted = indoors ? 45 : NEAR_RADIUS + Math.max(0, live.distance - 12) * 1.6;
+    const whole = !indoors && wanted >= city.radius && city.radius <= MAX_RADIUS;
     const radius = whole ? city.radius : Math.min(MAX_RADIUS, wanted);
     const centre = scratch.centre.set(whole ? city.x : live.x, 0, whole ? city.z : live.z);
     const reach = radius + city.height + 200;

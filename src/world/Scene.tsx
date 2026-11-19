@@ -83,7 +83,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
       <color attach="background" args={[SKY.fog]} />
       <PlayerRig world={world} />
       {day ? <DaySky /> : <Sky />}
-      {day && !interior && <SunShadows world={world} />}
+      {day && <SunShadows world={world} />}
       {theme === "city" && <DayLights />}
       {/* The city stays loaded while the player is indoors, only hidden. */}
       {/* Keyed by the look: every material is built for one of them. */}

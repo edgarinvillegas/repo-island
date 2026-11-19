@@ -11,6 +11,8 @@ import { lessonRoomOf, useAi } from "../game/ai/store";
 import { useGame, type LoadedWorld } from "../game/store";
 import { INTERIOR, padLinks, surfaceAt, type InteriorPlan, type Pad } from "./interiorPlan";
 import { LINK_COLORS, districtHue, paletteTheme } from "./palette";
+import { atriumHallFragment, atriumPadFragment, atriumRoofFragment, atriumVertex } from "./day/atrium";
+import { CASTER_LAYER } from "./day/shadow";
 import { FOG_PARS, OUTPUT, OVERLAY, overlayBlending, sharedUniforms } from "./shared";
 
 const hallVertex = /* glsl */ `
@@ -45,38 +47,18 @@ const hallFragment = /* glsl */ `
   }
 `;
 
-/** The sunny hall: a polished floor, pale walls with a band of the district's colour, tile joints. */
-const dayHallFragment = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uGlow;
-  varying vec3 vWorld;
-  varying vec3 vNormal;
+/** The sunny hall's own uniforms: its floor rectangle and the height of its glass roof. */
+function atriumUniforms(plan: InteriorPlan) {
+  const r = plan.rect;
+  return { uRect: { value: new THREE.Vector4(r.x, r.z, r.x + r.w, r.z + r.d) }, uRoof: { value: plan.height } };
+}
 
-  void main() {
-    vec2 plane = abs(vNormal.y) > 0.5 ? vWorld.xz : (abs(vNormal.x) > 0.5 ? vWorld.zy : vWorld.xy);
-    vec2 q = plane / 2.0;
-    vec2 d = abs(fract(q - 0.5) - 0.5) / max(fwidth(q), 1e-4);
-    float joint = 1.0 - min(min(d.x, d.y), 1.0);
-    float up = step(0.5, vNormal.y);
-    // Walls: lighter towards the open top, the two directions a shade apart.
-    vec3 wall = vec3(0.9, 0.89, 0.86) * (abs(vNormal.x) > 0.5 ? 0.88 : 1.0) * mix(0.8, 1.0, smoothstep(0.0, 7.0, vWorld.y));
-    float band = 1.0 - smoothstep(1.0, 1.04, vWorld.y);
-    wall = mix(wall, mix(uColor, vec3(0.85), 0.25) * 0.9, band);
-    wall = mix(wall, vec3(0.3), (1.0 - smoothstep(0.12, 0.14, vWorld.y)) * 0.8);
-    vec3 ground = mix(vec3(0.6, 0.59, 0.57), uColor, 0.07);
-    // A soft sheen across the floor, as from the sky above.
-    ground *= 0.94 + 0.1 * sin(vWorld.x * 0.21 + vWorld.z * 0.13);
-    vec3 color = mix(wall, ground, up) * (1.0 - joint * mix(0.07, 0.16, up));
-    gl_FragColor = vec4(color, 1.0);
-    ${OUTPUT}
-  }
-`;
-
-function hallMaterial(color: THREE.Color, glow: number): THREE.ShaderMaterial {
+function hallMaterial(color: THREE.Color, glow: number, plan: InteriorPlan): THREE.ShaderMaterial {
+  const day = paletteTheme() === "city";
   return new THREE.ShaderMaterial({
-    vertexShader: hallVertex,
-    fragmentShader: paletteTheme() === "city" ? dayHallFragment : hallFragment,
-    uniforms: { ...sharedUniforms, uColor: { value: color }, uGlow: { value: glow } },
+    vertexShader: day ? atriumVertex : hallVertex,
+    fragmentShader: day ? atriumHallFragment : hallFragment,
+    uniforms: { ...sharedUniforms, ...(day ? atriumUniforms(plan) : {}), uColor: { value: color }, uGlow: { value: glow } },
   });
 }
 
@@ -120,37 +102,6 @@ const padFragment = /* glsl */ `
       color = uColor * 0.35 * uLevel;
     }
     gl_FragColor = vec4(applyFog(color, vWorld), 1.0);
-    ${OUTPUT}
-  }
-`;
-
-/** A pad of the sunny hall: a painted platform, paler inside a border of its colour. */
-const dayPadFragment = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uLevel;
-  uniform float uExported;
-  varying vec3 vWorld;
-  varying vec3 vNormal;
-  varying vec2 vUv;
-  varying vec2 vSize;
-
-  void main() {
-    vec3 color;
-    // A brighter pad is a stronger colour, and past 1 it starts to glow.
-    float strong = clamp(uLevel, 0.0, 1.0);
-    vec3 paint = uColor * (0.75 + 0.45 * uLevel);
-    if (vNormal.y > 0.5) {
-      vec2 edge = min(vUv, 1.0 - vUv) * vSize;
-      float border = 1.0 - smoothstep(0.14, 0.2, min(edge.x, edge.y));
-      float bar = uExported * step((1.0 - vUv.y) * vSize.y, 0.5) * step(0.2, edge.x);
-      vec3 fill = mix(vec3(0.7, 0.69, 0.67), mix(vec3(0.95), uColor, 0.4), 0.35 + 0.65 * strong);
-      color = mix(fill, paint, border);
-      color = mix(color, vec3(0.12, 0.14, 0.2), bar * 0.85);
-    } else {
-      // Sides: the two directions a shade apart, so the platform reads as solid.
-      color = paint * (abs(vNormal.x) > 0.5 ? 0.6 : 0.74) * mix(0.6, 1.0, strong);
-    }
-    gl_FragColor = vec4(color, 1.0);
     ${OUTPUT}
   }
 `;
@@ -382,14 +333,19 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
   // Unit box standing on the ground plane, as in the city.
   const box = keep(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
   const quad = keep(new THREE.PlaneGeometry(1, 1));
-  const floorMaterial = keep(hallMaterial(neon, 0.55));
-  const wallMaterial = keep(hallMaterial(neon, 0.45));
+  const floorMaterial = keep(hallMaterial(neon, 0.55, plan));
+  const wallMaterial = keep(hallMaterial(neon, 0.45, plan));
 
   const addBox = (material: THREE.Material, minX: number, maxX: number, minZ: number, maxZ: number, base: number, top: number) => {
     const mesh = new THREE.Mesh(box, material);
     mesh.position.set((minX + maxX) / 2, base, (minZ + maxZ) / 2);
     mesh.scale.set(maxX - minX, top - base, maxZ - minZ);
     group.add(mesh);
+    return mesh;
+  };
+  /** In the sunny hall walls and pads cast shadows in the light from the roof. */
+  const casts = (mesh: THREE.Mesh) => {
+    if (day) mesh.layers.enable(CASTER_LAYER);
   };
   /** A flat sign. `facing` 1 looks towards +z, -1 towards the door. */
   const addSign = (
@@ -417,7 +373,26 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
   // The hall floor is a slab sunk into the ground.
   addBox(floorMaterial, r.x - I.wall, r.x + r.w + I.wall, r.z - I.wall, back + I.wall, -0.5, 0);
   for (const b of plan.boxes) {
-    if (b.kind === "wall") addBox(wallMaterial, b.minX, b.maxX, b.minZ, b.maxZ, 0, b.top);
+    if (b.kind === "wall") casts(addBox(wallMaterial, b.minX, b.maxX, b.minZ, b.maxZ, 0, b.top));
+  }
+  // The sunny hall has a glass roof on its walls.
+  if (day) {
+    const roof = new THREE.Mesh(
+      quad,
+      keep(
+        new THREE.ShaderMaterial({
+          vertexShader: atriumVertex,
+          fragmentShader: atriumRoofFragment,
+          uniforms: { ...sharedUniforms, ...atriumUniforms(plan) },
+          side: THREE.DoubleSide,
+        }),
+      ),
+    );
+    roof.rotation.x = Math.PI / 2;
+    roof.position.set(cx, plan.height, r.z + r.d / 2);
+    roof.scale.set(r.w + 2 * I.wall, r.d + 2 * I.wall, 1);
+    roof.raycast = () => {};
+    group.add(roof);
   }
 
   // Pads and platforms, each with its own material so it can change colour.
@@ -425,9 +400,10 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
     const slab = keep(
       new THREE.ShaderMaterial({
         vertexShader: padVertex,
-        fragmentShader: day ? dayPadFragment : padFragment,
+        fragmentShader: day ? atriumPadFragment : padFragment,
         uniforms: {
           ...sharedUniforms,
+          ...(day ? atriumUniforms(plan) : {}),
           uColor: { value: neon.clone() },
           uLevel: { value: 1 },
           uExported: { value: pad.exported ? 1 : 0 },
@@ -435,7 +411,7 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
       }),
     );
     const base = pad.platformId ? I.platformTop : 0;
-    addBox(slab, pad.x - pad.w / 2, pad.x + pad.w / 2, pad.z - pad.d / 2, pad.z + pad.d / 2, base, pad.y);
+    casts(addBox(slab, pad.x - pad.w / 2, pad.x + pad.w / 2, pad.z - pad.d / 2, pad.z + pad.d / 2, base, pad.y));
 
     // The name floats over the pad's far edge, above head height, readable from both sides.
     const big = pad.kind === "class";

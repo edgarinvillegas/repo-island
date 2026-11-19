@@ -21,7 +21,7 @@ Milestone 12 adds a second look, **Sunny city**, and makes it the default. "Sett
 - **Life.** Cars drive round every block and along the avenues, keeping to the right; flocks of birds circle over the roofs. They are scenery: cars do not stop for the penguin or for each other, and the player passes through them.
 - **Miniature.** A switch in Settings blurs the top and bottom of the view, so the city looks like a model on a table. Off by default.
 - **HUD.** Light frosted panels with dark text. The code viewer stays dark.
-- **Inside a building**, the sunny look is a bright atrium open to the sky: pale walls with a band of the district's colour, a tiled floor, platforms painted in their colour, white boards with dark text. It is lit the same whatever the time of day.
+- **Inside a building**, the sunny look is an atrium under a glass roof, lit by the same sun as the city: the roof's frame and the walls cast shadows across a polished stone floor that faintly mirrors the roof; plaster walls with pilasters, a skirting board, a band of the district's colour and tall windows; pads are walnut plinths with a terrazzo top inlaid in their colour (a white marble strip marks an exported room). It is lit the same whatever the time of day. Shaders in `src/world/day/atrium.ts`.
 
 The city can be read:
 
