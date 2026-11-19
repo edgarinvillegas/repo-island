@@ -367,6 +367,29 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
   };
   /** Dark steel for stands, wires and door frames, lit by the sun's stock lights. */
   const steel = keep(new THREE.MeshStandardMaterial({ color: "#2b2f35", metalness: 0.6, roughness: 0.45 }));
+  const wireMaterial = keep(
+    new THREE.ShaderMaterial({
+      vertexShader: /* glsl */ `
+        varying vec3 vWorld;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          vWorld = world.xyz;
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vWorld;
+        void main() {
+          float away = distance(cameraPosition, vWorld);
+          float alpha = 0.55 * smoothstep(3.0, 8.0, away);
+          if (alpha < 0.01) discard;
+          gl_FragColor = vec4(vec3(0.22, 0.24, 0.27), alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
   /** A flat sign. `facing` 1 looks towards +z, -1 towards the door. */
   const addSign = (
     texture: THREE.Texture,
@@ -491,11 +514,13 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
     group.add(reverse);
     let screen: THREE.ShaderMaterial | null = null;
     if (day) {
-      // The board hangs from the roof on two wires.
+      // The board hangs from the roof on two wires: thin, pale and see-through,
+      // and gone close to the camera, so they never cut across a board being read.
       for (const side of [-1, 1]) {
-        const wire = new THREE.Mesh(box, steel);
+        const wire = new THREE.Mesh(box, wireMaterial);
         wire.position.set(pad.x + side * w * 0.42, y + h / 2, z);
-        wire.scale.set(0.02, plan.height - (y + h / 2), 0.02);
+        wire.scale.set(0.022, plan.height - (y + h / 2), 0.022);
+        wire.renderOrder = 4;
         group.add(wire);
       }
       // A room has a screen on a stand at its far edge, showing code.
