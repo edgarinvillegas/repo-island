@@ -8,7 +8,7 @@ import { DAY_PARS, HASH, OUTPUT, sharedUniforms } from "../shared";
 import { placeProps } from "./propPlan";
 import { CASTER_LAYER, SHADOW_PARS } from "./shadow";
 
-const vertexShader = /* glsl */ `
+export const propVertexShader = /* glsl */ `
   /** Colour of this part of the model, and 1 where it is leaves. */
   attribute vec3 aPaint;
   attribute float aLeaf;
@@ -114,7 +114,7 @@ export function painted(geometry: THREE.BufferGeometry, color: string, leaf: num
 }
 
 /** A tree one unit tall: a trunk and a crown of three lumps. */
-function treeGeometry(): THREE.BufferGeometry {
+export function treeGeometry(): THREE.BufferGeometry {
   const lump = (x: number, y: number, z: number, r: number, squash: number) => {
     const g = new THREE.IcosahedronGeometry(r, 1);
     // Knock the lump out of round, so no two faces catch the light alike.
@@ -153,14 +153,14 @@ export function DayProps({ world }: { world: LoadedWorld }) {
   const meshes = useMemo(() => {
     const props = placeProps(world.layout, (id) => world.model.buildings.get(id)!);
     const material = new THREE.ShaderMaterial({
-      vertexShader,
+      vertexShader: propVertexShader,
       fragmentShader: propFragmentShader,
       uniforms: { ...sharedUniforms, uLampGlow: { value: 0 } },
     });
     const lampMaterial = material.clone();
     lampMaterial.uniforms = { ...sharedUniforms, uLampGlow: { value: 1 } };
     const boxMaterial = new THREE.ShaderMaterial({
-      vertexShader: vertexShader.replace("float sway = aLeaf * position.y * 0.02;", "float sway = 0.0;").replace("vLeaf = aLeaf;", "vLeaf = 0.0;"),
+      vertexShader: propVertexShader.replace("float sway = aLeaf * position.y * 0.02;", "float sway = 0.0;").replace("vLeaf = aLeaf;", "vLeaf = 0.0;"),
       fragmentShader: propFragmentShader,
       uniforms: { ...sharedUniforms, uLampGlow: { value: 0 } },
     });

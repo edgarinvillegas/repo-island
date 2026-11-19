@@ -12,7 +12,10 @@ import { useGame, type LoadedWorld } from "../game/store";
 import { INTERIOR, padLinks, surfaceAt, type InteriorPlan, type Pad } from "./interiorPlan";
 import { LINK_COLORS, districtHue, paletteTheme } from "./palette";
 import { atriumHallFragment, atriumPadFragment, atriumRoofFragment, atriumVertex } from "./day/atrium";
+import { doorwayFragment, furnishHall, inlayFragment, screenFragment } from "./day/atriumFurniture";
+import { painted, propFragmentShader, propVertexShader, treeGeometry } from "./day/DayProps";
 import { CASTER_LAYER } from "./day/shadow";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { FOG_PARS, OUTPUT, OVERLAY, overlayBlending, sharedUniforms } from "./shared";
 
 const hallVertex = /* glsl */ `
@@ -103,6 +106,15 @@ const padFragment = /* glsl */ `
     }
     gl_FragColor = vec4(applyFog(color, vWorld), 1.0);
     ${OUTPUT}
+  }
+`;
+
+/** A flat quad with its uv, for screens and doorways. */
+const screenVertex = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
   }
 `;
 
@@ -229,6 +241,8 @@ interface PadLook {
   pad: Pad;
   slab: THREE.ShaderMaterial;
   sign: THREE.MeshBasicMaterial;
+  /** Sunny hall: the screen on the pad's stand. */
+  screen: THREE.ShaderMaterial | null;
 }
 
 interface PathLook {
@@ -239,11 +253,15 @@ interface PathLook {
 
 interface PortalLook {
   buildingId: string;
-  frame: THREE.MeshBasicMaterial;
+  /** Neon hall: a glowing frame. Sunny hall: a doorway. */
+  frame: THREE.MeshBasicMaterial | null;
+  door: THREE.ShaderMaterial | null;
   sign: THREE.MeshBasicMaterial;
 }
 
 interface Built {
+  /** Built for the sunny look. */
+  day: boolean;
   group: THREE.Group;
   pads: PadLook[];
   paths: PathLook[];
@@ -347,6 +365,8 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
   const casts = (mesh: THREE.Mesh) => {
     if (day) mesh.layers.enable(CASTER_LAYER);
   };
+  /** Dark steel for stands, wires and door frames, lit by the sun's stock lights. */
+  const steel = keep(new THREE.MeshStandardMaterial({ color: "#2b2f35", metalness: 0.6, roughness: 0.45 }));
   /** A flat sign. `facing` 1 looks towards +z, -1 towards the door. */
   const addSign = (
     texture: THREE.Texture,
@@ -358,7 +378,9 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
     h: number,
     facing: 1 | -1,
   ): THREE.MeshBasicMaterial => {
-    const material = keep(new THREE.MeshBasicMaterial({ map: texture, color, toneMapped: false }));
+    // By day a board is paint, not light: paler, and never brighter than white.
+    const tint = day ? color.clone().multiplyScalar(1 / Math.max(1, color.r, color.g, color.b)).lerp(WHITE, 0.4) : color;
+    const material = keep(new THREE.MeshBasicMaterial({ map: texture, color: tint, toneMapped: false }));
     const mesh = new THREE.Mesh(quad, material);
     mesh.position.set(x, y, z);
     mesh.scale.set(w, h, 1);
@@ -393,6 +415,42 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
     roof.scale.set(r.w + 2 * I.wall, r.d + 2 * I.wall, 1);
     roof.raycast = () => {};
     group.add(roof);
+  }
+
+  // Plants and benches along the long walls of the sunny hall.
+  if (day) {
+    const items = furnishHall(plan);
+    const material = keep(new THREE.ShaderMaterial({ vertexShader: propVertexShader, fragmentShader: propFragmentShader, uniforms: { ...sharedUniforms, uLampGlow: { value: 0 } } }));
+    const pot = painted(new THREE.CylinderGeometry(0.42, 0.32, 0.7, 14).translate(0, 0.35, 0), "#b8714a", 0);
+    const plant = keep(mergeGeometries([pot, treeGeometry().scale(2.6, 2.6, 2.6).translate(0, 0.55, 0)]));
+    const bench = keep(
+      mergeGeometries([
+        painted(new THREE.BoxGeometry(2.2, 0.1, 0.55).translate(0, 0.46, 0), "#6b4528", 0),
+        painted(new THREE.BoxGeometry(0.08, 0.42, 0.45).translate(-0.95, 0.21, 0), "#2b2f35", 0),
+        painted(new THREE.BoxGeometry(0.08, 0.42, 0.45).translate(0.95, 0.21, 0), "#2b2f35", 0),
+      ]),
+    );
+    for (const [geometry, kind] of [
+      [plant, "plant"],
+      [bench, "bench"],
+    ] as const) {
+      const list = items.filter((item) => item.kind === kind);
+      if (list.length === 0) continue;
+      const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+      const tints = new Float32Array(list.length * 4);
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      list.forEach((item, i) => {
+        m.compose(new THREE.Vector3(item.x, 0, item.z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), item.turn), new THREE.Vector3(1, 1, 1));
+        mesh.setMatrixAt(i, m);
+        tints.set([0.9 + 0.2 * ((i * 0.37) % 1), 1, 0.85, (i * 0.61) % 1], i * 4);
+      });
+      geometry.setAttribute("aTint", new THREE.InstancedBufferAttribute(tints, 4));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.raycast = () => {};
+      casts(mesh);
+      group.add(mesh);
+    }
   }
 
   // Pads and platforms, each with its own material so it can change colour.
@@ -431,7 +489,44 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
     reverse.position.set(pad.x, y, z + 0.02);
     reverse.scale.set(w, h, 1);
     group.add(reverse);
-    return { pad, slab, sign };
+    let screen: THREE.ShaderMaterial | null = null;
+    if (day) {
+      // The board hangs from the roof on two wires.
+      for (const side of [-1, 1]) {
+        const wire = new THREE.Mesh(box, steel);
+        wire.position.set(pad.x + side * w * 0.42, y + h / 2, z);
+        wire.scale.set(0.02, plan.height - (y + h / 2), 0.02);
+        group.add(wire);
+      }
+      // A room has a screen on a stand at its far edge, showing code.
+      if (pad.kind === "room") {
+        const at = { x: pad.x, z: pad.z + pad.d / 2 - 0.45 };
+        const pole = new THREE.Mesh(box, steel);
+        pole.position.set(at.x, pad.y, at.z + 0.12);
+        pole.scale.set(0.07, 0.95, 0.07);
+        casts(pole);
+        group.add(pole);
+        screen = keep(
+          new THREE.ShaderMaterial({
+            vertexShader: screenVertex,
+            fragmentShader: screenFragment,
+            uniforms: { uTime: sharedUniforms.uTime, uColor: { value: neon.clone() }, uLevel: { value: 1 }, uSeed: { value: (pad.x * 7.13 + pad.z * 3.7) % 1 } },
+          }),
+        );
+        const face = new THREE.Mesh(quad, screen);
+        face.position.set(at.x, pad.y + 1.12, at.z + 0.08);
+        face.rotation.set(-0.42, Math.PI, 0);
+        face.scale.set(1.15, 0.72, 1);
+        group.add(face);
+        const back = new THREE.Mesh(box, steel);
+        back.position.set(at.x, pad.y + 0.86, at.z + 0.18);
+        back.rotation.x = 0.42;
+        back.scale.set(1.2, 0.76, 0.05);
+        casts(back);
+        group.add(back);
+      }
+    }
+    return { pad, slab, sign, screen };
   });
 
   // Calls between rooms of the file: paths on the floor.
@@ -440,7 +535,7 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
     const material = keep(
       new THREE.ShaderMaterial({
         vertexShader: pathVertex,
-        fragmentShader: pathFragment,
+        fragmentShader: day ? inlayFragment : pathFragment,
         uniforms: { uTime: sharedUniforms.uTime, uDay: sharedUniforms.uDay, uColor: { value: CALLS.clone() }, uLevel: { value: 1 } },
         transparent: true,
         blending: overlayBlending(),
@@ -459,7 +554,28 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
   const glow = keep(portalTexture());
   const portals: PortalLook[] = plan.portals.map((portal) => {
     const target = model.buildings.get(portal.buildingId)!;
-    const frame = addSign(glow, out.clone(), portal.x, 2, portal.z - 0.04, portal.w, 4, -1);
+    let frame: THREE.MeshBasicMaterial | null = null;
+    let door: THREE.ShaderMaterial | null = null;
+    if (day) {
+      // A doorway: glass doors onto daylight, in a frame of dark steel.
+      door = keep(
+        new THREE.ShaderMaterial({
+          vertexShader: screenVertex,
+          fragmentShader: doorwayFragment,
+          uniforms: { ...sharedUniforms, uColor: { value: out.clone() }, uLit: { value: 0 } },
+        }),
+      );
+      const leaf = new THREE.Mesh(quad, door);
+      leaf.position.set(portal.x, 2, portal.z - 0.04);
+      leaf.rotation.y = Math.PI;
+      leaf.scale.set(portal.w, 4, 1);
+      group.add(leaf);
+      const jamb = 0.22;
+      for (const side of [-1, 1]) casts(addBox(steel, portal.x + side * (portal.w / 2 + jamb / 2) - jamb / 2, portal.x + side * (portal.w / 2 + jamb / 2) + jamb / 2, portal.z - 0.35, portal.z, 0, 4.2));
+      casts(addBox(steel, portal.x - portal.w / 2 - jamb, portal.x + portal.w / 2 + jamb, portal.z - 0.35, portal.z, 4, 4.2));
+    } else {
+      frame = addSign(glow, out.clone(), portal.x, 2, portal.z - 0.04, portal.w, 4, -1);
+    }
     const texture = keep(
       labelTexture(512, 192, [
         { text: "uses · walk in to ride there", size: 22, weight: 500, alpha: 0.75 },
@@ -467,7 +583,7 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
       ]),
     );
     const sign = addSign(texture, out.clone(), portal.x, 4.75, portal.z - 0.05, portal.w + 0.9, 1.4, -1);
-    return { buildingId: portal.buildingId, frame, sign };
+    return { buildingId: portal.buildingId, frame, door, sign };
   });
   if (plan.portals.length === 0 || plan.morePortals > 0) {
     const text =
@@ -518,7 +634,7 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
     if (named.length > perBoard) board(named.slice(perBoard), -1, hidden > 0 ? `and ${hidden} more` : null);
   }
 
-  return { group, pads, paths, portals, dispose: () => disposables.forEach((item) => item.dispose()) };
+  return { day, group, pads, paths, portals, dispose: () => disposables.forEach((item) => item.dispose()) };
 }
 
 export function Interior({ world, plan }: { world: LoadedWorld; plan: InteriorPlan }) {
@@ -558,7 +674,7 @@ export function Interior({ world, plan }: { world: LoadedWorld; plan: InteriorPl
   useFrame(() => {
     const time = sharedUniforms.uTime.value;
     const pulse = 1.1 + 0.5 * Math.sin(time * 5);
-    for (const { pad, slab, sign } of hall.pads) {
+    for (const { pad, slab, sign, screen } of hall.pads) {
       const id = pad.node.id;
       const color = slab.uniforms.uColor.value as THREE.Color;
       let level = pad.kind === "class" ? 0.55 : 1;
@@ -582,7 +698,14 @@ export function Interior({ world, plan }: { world: LoadedWorld; plan: InteriorPl
         level *= focus.room ? 0.5 : 1;
       }
       slab.uniforms.uLevel.value = level;
-      sign.color.copy(color).multiplyScalar(Math.min(1.7, 0.5 + level * 0.75));
+      if (hall.day) {
+        // A pale board in the pad's colour, deeper when it matters.
+        sign.color.copy(color).lerp(WHITE, Math.max(0, 0.6 - 0.25 * level));
+        if (screen) {
+          (screen.uniforms.uColor.value as THREE.Color).copy(color);
+          screen.uniforms.uLevel.value = level;
+        }
+      } else sign.color.copy(color).multiplyScalar(Math.min(1.7, 0.5 + level * 0.75));
     }
     for (const path of hall.paths) {
       const color = path.material.uniforms.uColor.value as THREE.Color;
@@ -593,8 +716,10 @@ export function Interior({ world, plan }: { world: LoadedWorld; plan: InteriorPl
     }
     for (const portal of hall.portals) {
       const lit = focus.files.has(portal.buildingId);
-      portal.frame.color.set(LINK_COLORS.out).multiplyScalar(lit ? 1.7 + 0.5 * Math.sin(time * 5) : 0.85 + 0.12 * Math.sin(time * 2));
-      portal.sign.color.set(LINK_COLORS.out).multiplyScalar(lit ? 1.7 : 1.05);
+      if (portal.frame) portal.frame.color.set(LINK_COLORS.out).multiplyScalar(lit ? 1.7 + 0.5 * Math.sin(time * 5) : 0.85 + 0.12 * Math.sin(time * 2));
+      if (portal.door) portal.door.uniforms.uLit.value = lit ? 0.6 + 0.4 * Math.sin(time * 5) : 0;
+      if (hall.day) portal.sign.color.set(LINK_COLORS.out).lerp(WHITE, lit ? 0.15 : 0.45);
+      else portal.sign.color.set(LINK_COLORS.out).multiplyScalar(lit ? 1.7 : 1.05);
     }
   });
 
