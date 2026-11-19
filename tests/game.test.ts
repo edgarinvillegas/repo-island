@@ -114,3 +114,21 @@ describe("progress", () => {
     expect(parseSave(JSON.stringify({ version: 2, seen: [], understood: 3, read: [] }), "shop")).toEqual(fresh);
   });
 });
+
+describe("R inside a building", () => {
+  it("leaves and flies up onto the roof", async () => {
+    const { useGame } = await import("../src/game/store");
+    const { parseGraph } = await import("../src/graph/load");
+    const { codebaseGraph } = await import("./fixtures");
+    useGame.getState().openGraph("r-test", parseGraph(codebaseGraph, "r-test").graph);
+    const world = useGame.getState().world!;
+    const id = [...world.model.buildings.values()].find((b) => b.rooms.length > 0)!.id;
+    useGame.getState().enter(id);
+    expect(useGame.getState().interior?.buildingId).toBe(id);
+    const before = useGame.getState().travel;
+    useGame.getState().leaveToRoof();
+    expect(useGame.getState().interior).toBeNull();
+    expect(useGame.getState().travel).not.toBe(before);
+    expect(useGame.getState().travel).not.toBeNull();
+  });
+});

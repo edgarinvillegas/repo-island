@@ -350,6 +350,8 @@ export function PlayerRig({ world }: { world: LoadedWorld }) {
         else if (game.tourMode === "offer") game.tourStart();
       }
       if (e.code === "KeyP" && game.tourMode === "on") game.tourMove(-1);
+      // R indoors: out and up onto this building's roof.
+      if (e.code === "KeyR" && game.interior) game.leaveToRoof();
       if (game.interior) return;
       // With the ride list open the city is for picking a stream, not a building.
       if (e.code === "KeyF" && !game.rideMenu) inspect();

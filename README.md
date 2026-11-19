@@ -107,6 +107,7 @@ Inside a building:
 - Move, jump and fly as outside. Stand on a pad to read its code; V opens it in the whole file. Fly up for a view of the whole diagram.
 - Walk into a portal in the back wall: ride to that file.
 - Enter, or walking back through the door behind you: leave. Flying somewhere (G, search, the tour) also takes you out.
+- R: leave and land on the building's roof.
 
 In the details panel: click a linked building to inspect it, or its ride button (⤳) to ride the link there. Big lists are grouped by district.
 

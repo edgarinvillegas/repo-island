@@ -266,6 +266,8 @@ interface GameState {
   enter(buildingId: string): void;
   /** Back out to the street in front of the building. */
   leave(): void;
+  /** Leaves the building and flies up onto its roof. */
+  leaveToRoof(): void;
   /** Sets the pad the player stands on, and marks its room read. */
   atPad(nodeId: string | null): void;
   /** Leaves through a portal: rides the stream to a building this one uses. */
@@ -801,6 +803,13 @@ export const useGame = create<GameState>((set, get) => ({
     if (!interior) return;
     set({ interior: null, padId: null });
     bus.emit("left-interior", { buildingId: interior.buildingId });
+  },
+
+  leaveToRoof() {
+    const { interior } = get();
+    if (!interior) return;
+    get().leave();
+    get().toRoof(interior.buildingId);
   },
 
   atPad(nodeId) {

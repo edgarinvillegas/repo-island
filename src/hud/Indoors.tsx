@@ -91,6 +91,9 @@ export function InsideCard({ world }: { world: LoadedWorld }) {
       <button type="button" onClick={leave}>
         Leave <kbd>Enter</kbd>
       </button>
+      <button type="button" onClick={() => useGame.getState().leaveToRoof()}>
+        Up to the roof <kbd>R</kbd>
+      </button>
     </aside>
   );
 }
