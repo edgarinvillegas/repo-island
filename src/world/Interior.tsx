@@ -1,15 +1,17 @@
 // Draws the inside of one building: the hall, a pad for every function and
 // class with its name over it, the calls between them as paths on the floor,
 // the portals to the files this one uses and the list of who uses it.
-// Mounted only while the player is indoors.
+// Mounted only while the player is indoors. In the neon look it is a dark hall
+// of light; in the sunny look a bright atrium open to the sky, with painted
+// platforms and coloured boards. The sunny hall is lit the same at any hour.
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { lessonRoomOf, useAi } from "../game/ai/store";
 import { useGame, type LoadedWorld } from "../game/store";
 import { INTERIOR, padLinks, surfaceAt, type InteriorPlan, type Pad } from "./interiorPlan";
-import { LINK_COLORS, districtHue } from "./palette";
-import { FOG_PARS, OUTPUT, sharedUniforms } from "./shared";
+import { LINK_COLORS, districtHue, paletteTheme } from "./palette";
+import { FOG_PARS, OUTPUT, OVERLAY, overlayBlending, sharedUniforms } from "./shared";
 
 const hallVertex = /* glsl */ `
   varying vec3 vWorld;
@@ -43,10 +45,37 @@ const hallFragment = /* glsl */ `
   }
 `;
 
+/** The sunny hall: a polished floor, pale walls with a band of the district's colour, tile joints. */
+const dayHallFragment = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uGlow;
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+
+  void main() {
+    vec2 plane = abs(vNormal.y) > 0.5 ? vWorld.xz : (abs(vNormal.x) > 0.5 ? vWorld.zy : vWorld.xy);
+    vec2 q = plane / 2.0;
+    vec2 d = abs(fract(q - 0.5) - 0.5) / max(fwidth(q), 1e-4);
+    float joint = 1.0 - min(min(d.x, d.y), 1.0);
+    float up = step(0.5, vNormal.y);
+    // Walls: lighter towards the open top, the two directions a shade apart.
+    vec3 wall = vec3(0.9, 0.89, 0.86) * (abs(vNormal.x) > 0.5 ? 0.88 : 1.0) * mix(0.8, 1.0, smoothstep(0.0, 7.0, vWorld.y));
+    float band = 1.0 - smoothstep(1.0, 1.04, vWorld.y);
+    wall = mix(wall, mix(uColor, vec3(0.85), 0.25) * 0.9, band);
+    wall = mix(wall, vec3(0.3), (1.0 - smoothstep(0.12, 0.14, vWorld.y)) * 0.8);
+    vec3 ground = mix(vec3(0.6, 0.59, 0.57), uColor, 0.07);
+    // A soft sheen across the floor, as from the sky above.
+    ground *= 0.94 + 0.1 * sin(vWorld.x * 0.21 + vWorld.z * 0.13);
+    vec3 color = mix(wall, ground, up) * (1.0 - joint * mix(0.07, 0.16, up));
+    gl_FragColor = vec4(color, 1.0);
+    ${OUTPUT}
+  }
+`;
+
 function hallMaterial(color: THREE.Color, glow: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     vertexShader: hallVertex,
-    fragmentShader: hallFragment,
+    fragmentShader: paletteTheme() === "city" ? dayHallFragment : hallFragment,
     uniforms: { ...sharedUniforms, uColor: { value: color }, uGlow: { value: glow } },
   });
 }
@@ -95,6 +124,37 @@ const padFragment = /* glsl */ `
   }
 `;
 
+/** A pad of the sunny hall: a painted platform, paler inside a border of its colour. */
+const dayPadFragment = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uLevel;
+  uniform float uExported;
+  varying vec3 vWorld;
+  varying vec3 vNormal;
+  varying vec2 vUv;
+  varying vec2 vSize;
+
+  void main() {
+    vec3 color;
+    // A brighter pad is a stronger colour, and past 1 it starts to glow.
+    float strong = clamp(uLevel, 0.0, 1.0);
+    vec3 paint = uColor * (0.75 + 0.45 * uLevel);
+    if (vNormal.y > 0.5) {
+      vec2 edge = min(vUv, 1.0 - vUv) * vSize;
+      float border = 1.0 - smoothstep(0.14, 0.2, min(edge.x, edge.y));
+      float bar = uExported * step((1.0 - vUv.y) * vSize.y, 0.5) * step(0.2, edge.x);
+      vec3 fill = mix(vec3(0.7, 0.69, 0.67), mix(vec3(0.95), uColor, 0.4), 0.35 + 0.65 * strong);
+      color = mix(fill, paint, border);
+      color = mix(color, vec3(0.12, 0.14, 0.2), bar * 0.85);
+    } else {
+      // Sides: the two directions a shade apart, so the platform reads as solid.
+      color = paint * (abs(vNormal.x) > 0.5 ? 0.6 : 0.74) * mix(0.6, 1.0, strong);
+    }
+    gl_FragColor = vec4(color, 1.0);
+    ${OUTPUT}
+  }
+`;
+
 const pathVertex = /* glsl */ `
   attribute float aAlong;
   varying float vAlong;
@@ -112,13 +172,14 @@ const pathFragment = /* glsl */ `
   uniform float uLevel;
   varying float vAlong;
   varying vec2 vUv;
+  ${OVERLAY}
 
   void main() {
     // Dashes run from the caller to the callee.
     float dash = smoothstep(0.35, 0.5, fract(vAlong / 1.4 - uTime * 1.3));
     float across = 1.0 - abs(vUv.y * 2.0 - 1.0);
     float strength = (0.3 + 0.9 * dash) * smoothstep(0.0, 0.5, across) * uLevel;
-    gl_FragColor = vec4(uColor * strength, 1.0);
+    gl_FragColor = overlay(uColor, strength);
     ${OUTPUT}
   }
 `;
@@ -132,16 +193,22 @@ interface TextLine {
   alpha?: number;
 }
 
-/** Text painted on a canvas: white on near-black, tinted by the material. */
+/**
+ * Text painted on a canvas and tinted by the material: white on near-black in
+ * the neon look (letters of light), dark on white in the sunny one (a board
+ * in the material's colour).
+ */
 function labelTexture(width: number, height: number, lines: TextLine[], frame = true): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "rgba(20, 24, 40, 0.92)";
+  const day = paletteTheme() === "city";
+  const ink = day ? "16, 21, 34" : "255, 255, 255";
+  ctx.fillStyle = day ? "rgba(255, 255, 255, 0.97)" : "rgba(20, 24, 40, 0.92)";
   ctx.fillRect(0, 0, width, height);
   if (frame) {
-    ctx.strokeStyle = "#ffffff";
+    ctx.strokeStyle = `rgb(${ink})`;
     ctx.lineWidth = Math.max(3, Math.min(width, height) * 0.03);
     ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, width - ctx.lineWidth, height - ctx.lineWidth);
   }
@@ -159,7 +226,7 @@ function labelTexture(width: number, height: number, lines: TextLine[], frame = 
     ctx.font = `${line.weight ?? 600} ${size}px ${FONT}`;
     let text = line.text;
     while (text.length > 4 && ctx.measureText(text).width > room) text = `${text.slice(0, -2)}…`;
-    ctx.fillStyle = `rgba(255, 255, 255, ${line.alpha ?? 1})`;
+    ctx.fillStyle = `rgba(${ink}, ${line.alpha ?? 1})`;
     ctx.fillText(text, width / 2, y + (line.size * 1.3) / 2);
     y += line.size * 1.3;
   }
@@ -179,11 +246,13 @@ function portalTexture(): THREE.CanvasTexture {
   fade.addColorStop(0, "rgba(255, 255, 255, 0.75)");
   fade.addColorStop(0.6, "rgba(255, 255, 255, 0.22)");
   fade.addColorStop(1, "rgba(255, 255, 255, 0.1)");
-  ctx.fillStyle = "#04050c";
+  const day = paletteTheme() === "city";
+  // By day: a doorway in the material's colour, brightest at the floor, in a darker frame.
+  ctx.fillStyle = day ? "#8a8a8a" : "#04050c";
   ctx.fillRect(0, 0, 96, 128);
   ctx.fillStyle = fade;
   ctx.fillRect(0, 0, 96, 128);
-  ctx.strokeStyle = "#ffffff";
+  ctx.strokeStyle = day ? "#4a4a4a" : "#ffffff";
   ctx.lineWidth = 5;
   ctx.strokeRect(2.5, 2.5, 91, 123);
   const texture = new THREE.CanvasTexture(canvas);
@@ -201,8 +270,9 @@ const kindLabel = (pad: Pad): string => {
 const READ = new THREE.Color("#8dffc4");
 const GOLD = new THREE.Color("#ffd24a");
 const WHITE = new THREE.Color("#ffffff");
-const CALLS = new THREE.Color(LINK_COLORS.out);
-const CALLERS = new THREE.Color(LINK_COLORS.in);
+// Link colours differ per look, so they are read when a hall is built, not here.
+const CALLS = new THREE.Color();
+const CALLERS = new THREE.Color();
 
 interface PadLook {
   pad: Pad;
@@ -299,6 +369,9 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
   const building = model.buildings.get(plan.buildingId)!;
   const district = world.layout.districts.find((d) => d.id === building.districtId);
   const neon = new THREE.Color(districtHue(district?.colorIndex ?? 0));
+  CALLS.set(LINK_COLORS.out);
+  CALLERS.set(LINK_COLORS.in);
+  const day = paletteTheme() === "city";
   const group = new THREE.Group();
   const disposables: Array<{ dispose(): void }> = [];
   const keep = <T extends { dispose(): void }>(item: T): T => {
@@ -352,7 +425,7 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
     const slab = keep(
       new THREE.ShaderMaterial({
         vertexShader: padVertex,
-        fragmentShader: padFragment,
+        fragmentShader: day ? dayPadFragment : padFragment,
         uniforms: {
           ...sharedUniforms,
           uColor: { value: neon.clone() },
@@ -392,9 +465,9 @@ function buildHall(world: LoadedWorld, plan: InteriorPlan): Built {
       new THREE.ShaderMaterial({
         vertexShader: pathVertex,
         fragmentShader: pathFragment,
-        uniforms: { uTime: sharedUniforms.uTime, uColor: { value: CALLS.clone() }, uLevel: { value: 1 } },
+        uniforms: { uTime: sharedUniforms.uTime, uDay: sharedUniforms.uDay, uColor: { value: CALLS.clone() }, uLevel: { value: 1 } },
         transparent: true,
-        blending: THREE.AdditiveBlending,
+        blending: overlayBlending(),
         depthWrite: false,
         side: THREE.DoubleSide,
       }),

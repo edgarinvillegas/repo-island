@@ -70,8 +70,8 @@ export function Scene({ world }: { world: LoadedWorld }) {
   const interior = useGame((s) => s.interior);
   const theme = useTheme((s) => s.theme);
   const miniature = useTheme((s) => s.miniature);
-  // Indoors is the same dark diagram hall in both looks.
-  const day = theme === "city" && !interior;
+  // Indoors the sunny look is an atrium open to the same sky.
+  const day = theme === "city";
   return (
     <Canvas
       className="scene"
@@ -83,7 +83,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
       <color attach="background" args={[SKY.fog]} />
       <PlayerRig world={world} />
       {day ? <DaySky /> : <Sky />}
-      {day && <SunShadows world={world} />}
+      {day && !interior && <SunShadows world={world} />}
       {theme === "city" && <DayLights />}
       {/* The city stays loaded while the player is indoors, only hidden. */}
       {/* Keyed by the look: every material is built for one of them. */}
@@ -101,7 +101,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
         <TourBeams world={world} />
         <Oracles world={world} />
       </group>
-      {interior && <Interior world={world} plan={interior} />}
+      {interior && <Interior key={`hall-${theme}`} world={world} plan={interior} />}
       <Character key={`penguin-${theme}`} />
       <LabelTracker world={world} />
       <LinkLabelTracker world={world} />

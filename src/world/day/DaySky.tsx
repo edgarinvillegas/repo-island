@@ -5,6 +5,7 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { DAY_PARS, HASH, OUTPUT, sharedUniforms } from "../shared";
 import { useRef } from "react";
+import { useGame } from "../../game/store";
 import { useTheme } from "../../game/theme";
 import { advanceHour, sunAt, TIMES, type SunState } from "./sun";
 
@@ -119,7 +120,8 @@ export function DaySky() {
     if (hour.current === null) hour.current = chosen === "cycle" ? TIMES.afternoon : TIMES[chosen];
     else if (chosen === "cycle") hour.current = advanceHour(hour.current, dt);
     else hour.current += (TIMES[chosen] - hour.current) * (1 - Math.exp(-dt * 2.2));
-    applySun(sunAt(hour.current));
+    // Indoors it is always afternoon: the hall is lit the same at any hour.
+    applySun(sunAt(useGame.getState().interior ? TIMES.afternoon : hour.current));
   });
   return (
     <mesh material={material} frustumCulled={false} renderOrder={-20} raycast={() => null}>
