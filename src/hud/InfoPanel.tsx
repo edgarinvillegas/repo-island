@@ -6,8 +6,8 @@ import { useMemo, useState } from "react";
 import { connectionsOf, groupByDistrict, otherEnd, type ConnectionSection } from "../graph/connections";
 import type { Link } from "../graph/model";
 import { ROLE_INFO } from "../graph/role";
-import { NOTE_MAX } from "../game/progress";
 import { useGame, useSecretId, type LoadedWorld } from "../game/store";
+import { NoteBox } from "./NoteBox";
 import { LINK_COLORS, districtHue } from "../world/palette";
 import { typesText } from "../world/streamNet";
 
@@ -104,60 +104,6 @@ function Section({ world, id, section }: { world: LoadedWorld; id: string; secti
       ) : (
         list(section.links, "all", FLAT)
       )}
-    </section>
-  );
-}
-
-/** The building's Note: its text, and an inline editor to write, change or clear it. */
-function NoteBox({ buildingId }: { buildingId: string }) {
-  const note = useGame((s) => s.notes[buildingId]);
-  const setNote = useGame((s) => s.setNote);
-  const [draft, setDraft] = useState<string | null>(null);
-
-  if (draft === null) {
-    return (
-      <section className="note">
-        {note && <p className="note-text">{note}</p>}
-        <button type="button" className="go" onClick={() => setDraft(note ?? "")}>
-          {note ? "Edit note" : "Add note"}
-        </button>
-      </section>
-    );
-  }
-
-  const saveDraft = () => {
-    // Blank text takes the Note down.
-    setNote(buildingId, draft);
-    setDraft(null);
-  };
-  return (
-    <section className="note">
-      <textarea
-        aria-label="Note"
-        autoFocus
-        rows={4}
-        maxLength={NOTE_MAX}
-        value={draft}
-        placeholder="What did you learn about this Building?"
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          // The editor has the keyboard: Esc cancels here instead of closing the panel.
-          e.stopPropagation();
-          if (e.key === "Escape") {
-            e.preventDefault();
-            setDraft(null);
-          }
-        }}
-      />
-      <p className="note-bar">
-        <span className="muted">{NOTE_MAX - draft.length} left</span>
-        <button type="button" className="go" onClick={saveDraft}>
-          Save
-        </button>
-        <button type="button" className="go" onClick={() => setDraft(null)}>
-          Cancel <kbd>Esc</kbd>
-        </button>
-      </p>
     </section>
   );
 }

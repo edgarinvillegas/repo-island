@@ -3,7 +3,8 @@ import type { Role } from "../src/graph/role";
 import type { Complexity } from "../src/graph/types";
 import { buildingParts } from "../src/world/buildings";
 import type { Lot } from "../src/world/layout";
-import { noteSlipPlacement } from "../src/world/NoteSlips";
+import { interiorNoteSlipPlacement, noteSlipPlacement } from "../src/world/NoteSlips";
+import { INTERIOR } from "../src/world/interiorPlan";
 
 const lot = (over: Partial<Lot> = {}): Lot => ({
   buildingId: "file:a.ts",
@@ -61,5 +62,18 @@ describe("noteSlipPlacement", () => {
     expect(slip.x - slip.w / 2).toBeGreaterThanOrEqual(l.x);
     expect(slip.x + slip.w / 2).toBeLessThanOrEqual(l.x + l.w);
     expect(slip.y + slip.h / 2).toBeLessThanOrEqual(l.h + 1e-6);
+  });
+});
+
+describe("interiorNoteSlipPlacement", () => {
+  const rect = { x: -10, z: 4, w: 20, d: 30 };
+  it("sits on the inner face of the left side wall, within reach and inside the wall's height", () => {
+    const slip = interiorNoteSlipPlacement({ rect, height: INTERIOR.height });
+    expect(slip.x).toBeGreaterThan(rect.x);
+    expect(slip.x - rect.x).toBeLessThan(0.5);
+    expect(slip.z).toBeGreaterThan(rect.z);
+    expect(slip.z).toBeLessThan(rect.z + rect.d);
+    expect(slip.y - slip.h / 2).toBeGreaterThanOrEqual(0);
+    expect(slip.y + slip.h / 2).toBeLessThanOrEqual(INTERIOR.height);
   });
 });

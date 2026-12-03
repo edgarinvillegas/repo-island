@@ -7,7 +7,7 @@ import type { Role } from "../graph/role";
 import type { Complexity } from "../graph/types";
 import { useGame, type LoadedWorld } from "../game/store";
 import { buildingParts } from "./buildings";
-import type { Lot } from "./layout";
+import type { Lot, Rect } from "./layout";
 
 export const NOTE_SLIP_COLOR = "#ffe600";
 
@@ -48,6 +48,32 @@ export function noteSlipPlacement(lot: Lot, complexity: Complexity, role: Role =
     w,
     h,
   };
+}
+
+/** Where the slip goes inside a hall: on the left side wall, a few steps in from the door, at eye height. */
+export function interiorNoteSlipPlacement(plan: { rect: Rect; height: number }): NoteSlip {
+  const h = 1.6;
+  return {
+    // The wall's inner face is at rect.x; the slip floats just off it, facing into the hall (+x).
+    x: plan.rect.x + 0.05,
+    y: Math.min(REACH, plan.height - h / 2),
+    z: plan.rect.z + Math.min(6, plan.rect.d / 2),
+    w: 1.2,
+    h,
+  };
+}
+
+/** The slip on a hall wall while the Building being visited holds a Note. */
+export function InteriorNoteSlip({ plan }: { plan: { buildingId: string; rect: Rect; height: number } }) {
+  const has = useGame((s) => s.notes[plan.buildingId] !== undefined);
+  if (!has) return null;
+  const slip = interiorNoteSlipPlacement(plan);
+  return (
+    <mesh position={[slip.x, slip.y, slip.z]} rotation={[0, Math.PI / 2, 0]} scale={[slip.w, slip.h, 1]} renderOrder={4} raycast={() => {}}>
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial color={NOTE_SLIP_COLOR} side={THREE.DoubleSide} toneMapped={false} fog={false} />
+    </mesh>
+  );
 }
 
 function buildSlips(world: LoadedWorld, ids: string[]) {

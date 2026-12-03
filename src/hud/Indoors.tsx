@@ -5,6 +5,7 @@ import { useAi } from "../game/ai/store";
 import { fetchSource, highlightLines } from "../game/code";
 import { useGame, type LoadedWorld } from "../game/store";
 import type { GraphNode } from "../graph/types";
+import { NoteBox } from "./NoteBox";
 import { padLinks, padProgress } from "../world/interiorPlan";
 import { LINK_COLORS, districtHue } from "../world/palette";
 
@@ -88,6 +89,8 @@ export function InsideCard({ world }: { world: LoadedWorld }) {
           How it works, in five steps <kbd>L</kbd>
         </button>
       )}
+      {/* Keyed by building, so an open editor closes on entering another. */}
+      <NoteBox key={building.id} buildingId={building.id} />
       <button type="button" onClick={leave}>
         Leave <kbd>Enter</kbd>
       </button>

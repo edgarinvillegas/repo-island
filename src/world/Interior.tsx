@@ -9,6 +9,7 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { lessonRoomOf, useAi } from "../game/ai/store";
 import { useGame, type LoadedWorld } from "../game/store";
+import { InteriorNoteSlip } from "./NoteSlips";
 import { INTERIOR, padLinks, surfaceAt, type InteriorPlan, type Pad } from "./interiorPlan";
 import { LINK_COLORS, districtHue, paletteTheme } from "./palette";
 import { atriumHallFragment, atriumPadFragment, atriumRoofFragment, atriumVertex } from "./day/atrium";
@@ -748,5 +749,10 @@ export function Interior({ world, plan }: { world: LoadedWorld; plan: InteriorPl
     }
   });
 
-  return <primitive object={hall.group} />;
+  return (
+    <>
+      <primitive object={hall.group} />
+      <InteriorNoteSlip plan={plan} />
+    </>
+  );
 }

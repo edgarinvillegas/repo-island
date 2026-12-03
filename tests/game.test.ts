@@ -157,6 +157,16 @@ describe("Notes", () => {
     expect(useGame.getState().notes).toEqual({ [cart]: "auth tokens get refreshed here" });
   });
 
+  it("stores a Note set while the player is inside a Building for that Building", async () => {
+    const useGame = await openShop(memoryStore());
+    useGame.getState().enter(cart);
+    expect(useGame.getState().interior?.buildingId).toBe(cart);
+    useGame.getState().setNote(cart, "seen from inside");
+    expect(useGame.getState().notes).toEqual({ [cart]: "seen from inside" });
+    useGame.getState().leave();
+    expect(useGame.getState().notes).toEqual({ [cart]: "seen from inside" });
+  });
+
   it("replaces a Building's Note on save, trimmed, and removes it when blank", async () => {
     const useGame = await openShop(memoryStore());
     useGame.getState().setNote(cart, "fragile");

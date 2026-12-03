@@ -637,12 +637,14 @@ button {
 }
 
 /* A Note is the player's own mark: the same yellow in every theme. */
-.info-panel .note {
+.info-panel .note,
+.inside-card .note {
   --note: #ffd84d;
   margin: 0 0 12px;
 }
 
-.info-panel .note-text {
+.info-panel .note-text,
+.inside-card .note-text {
   margin: 0 0 8px;
   padding: 8px 10px;
   white-space: pre-wrap;
@@ -652,7 +654,8 @@ button {
   border-radius: 4px;
 }
 
-.info-panel .note textarea {
+.info-panel .note textarea,
+.inside-card .note textarea {
   box-sizing: border-box;
   width: 100%;
   resize: vertical;
@@ -664,12 +667,14 @@ button {
   border-radius: 6px;
 }
 
-.info-panel .note textarea:focus {
+.info-panel .note textarea:focus,
+.inside-card .note textarea:focus {
   outline: 2px solid var(--note);
   outline-offset: 1px;
 }
 
-.info-panel .note-bar {
+.info-panel .note-bar,
+.inside-card .note-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -677,11 +682,13 @@ button {
   margin: 6px 0 0;
 }
 
-.info-panel .note-bar .go + .go {
+.info-panel .note-bar .go + .go,
+.inside-card .note-bar .go + .go {
   margin-left: 0;
 }
 
-.info-panel .note-bar .muted {
+.info-panel .note-bar .muted,
+.inside-card .note-bar .muted {
   margin-right: auto;
   font-size: 12px;
 }
