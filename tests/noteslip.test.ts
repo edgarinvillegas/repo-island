@@ -72,7 +72,8 @@ describe("interiorNoteSlipPlacement", () => {
     expect(slip.x).toBeGreaterThan(rect.x);
     expect(slip.x - rect.x).toBeLessThan(0.5);
     expect(slip.z).toBeGreaterThan(rect.z);
-    expect(slip.z).toBeLessThan(rect.z + rect.d);
+    // Clear of the sunny hall's plants and benches, which start filePadAt - 2 in from the door wall.
+    expect(slip.z + slip.w / 2).toBeLessThan(rect.z + INTERIOR.filePadAt - 2);
     expect(slip.y - slip.h / 2).toBeGreaterThanOrEqual(0);
     expect(slip.y + slip.h / 2).toBeLessThanOrEqual(INTERIOR.height);
   });

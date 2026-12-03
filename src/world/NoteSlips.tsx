@@ -50,14 +50,14 @@ export function noteSlipPlacement(lot: Lot, complexity: Complexity, role: Role =
   };
 }
 
-/** Where the slip goes inside a hall: on the left side wall, a few steps in from the door, at eye height. */
+/** Where the slip goes inside a hall: on the left side wall, between the door and the furnished stretch (which starts filePadAt - 2 in), at eye height. */
 export function interiorNoteSlipPlacement(plan: { rect: Rect; height: number }): NoteSlip {
   const h = 1.6;
   return {
     // The wall's inner face is at rect.x; the slip floats just off it, facing into the hall (+x).
     x: plan.rect.x + 0.05,
     y: Math.min(REACH, plan.height - h / 2),
-    z: plan.rect.z + Math.min(6, plan.rect.d / 2),
+    z: plan.rect.z + Math.min(3.5, plan.rect.d / 2),
     w: 1.2,
     h,
   };

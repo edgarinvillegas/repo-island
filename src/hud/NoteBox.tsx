@@ -36,7 +36,7 @@ export function NoteBox({ buildingId }: { buildingId: string }) {
         placeholder="What did you learn about this Building?"
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
-          // The editor has the keyboard: Esc cancels here instead of closing the panel.
+          // The editor has the keyboard: Esc cancels here instead of closing the panel or leaving.
           e.stopPropagation();
           if (e.key === "Escape") {
             e.preventDefault();
