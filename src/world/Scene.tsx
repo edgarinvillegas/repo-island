@@ -17,7 +17,7 @@ import { Effects } from "./Effects";
 import { Interior } from "./Interior";
 import { LabelTracker } from "./Labels";
 import { LinkLabelTracker } from "./LinkLabels";
-import { NoteSlips } from "./noteSlips";
+import { NoteSlips } from "./NoteSlips";
 import { Oracles } from "./Oracles";
 import { RideTagTracker } from "./RideTags";
 import { Signs } from "./Signs";

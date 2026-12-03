@@ -28,14 +28,14 @@ export interface NoteSlip {
 /** Where a Building's slip goes: on the wall nearest the street, off to one side of the signs. */
 export function noteSlipPlacement(lot: Lot, complexity: Complexity, role: Role = "code"): NoteSlip {
   const parts = buildingParts(lot, complexity, role);
-  // The street-facing wall that reaches the ground, or failing that the lowest-standing one.
-  const front = parts.reduce((best, p) => {
-    const bz = best.cz - best.d / 2;
-    const pz = p.cz - p.d / 2;
-    if (p.y < best.y - 1e-6) return p;
-    if (p.y > best.y + 1e-6) return best;
-    return pz < bz - 1e-6 ? p : best;
-  });
+  // Among the tall pieces (a thin slab under towers is no wall), the one nearest the street.
+  const tallest = Math.max(...parts.map((p) => p.h));
+  const front = parts
+    .filter((p) => p.h >= tallest * 0.5)
+    .reduce((best, p) => {
+      const dz = p.cz - p.d / 2 - (best.cz - best.d / 2);
+      return dz < -1e-6 || (Math.abs(dz) <= 1e-6 && p.y < best.y) ? p : best;
+    });
   const h = Math.min(1.6, front.h * 0.8);
   const w = Math.min(1.2, front.w * 0.5);
   const y = Math.min(front.y + REACH, front.y + front.h - h / 2);
@@ -50,7 +50,7 @@ export function noteSlipPlacement(lot: Lot, complexity: Complexity, role: Role =
 
 function buildSlips(world: LoadedWorld, ids: string[]) {
   const geometry = new THREE.PlaneGeometry(1, 1);
-  const material = new THREE.MeshBasicMaterial({ color: NOTE_SLIP_COLOR, side: THREE.DoubleSide, toneMapped: false });
+  const material = new THREE.MeshBasicMaterial({ color: NOTE_SLIP_COLOR, side: THREE.DoubleSide, toneMapped: false, fog: false });
   const slips: NoteSlip[] = [];
   for (const id of ids) {
     const lot = world.layout.lots.get(id);
