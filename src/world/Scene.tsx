@@ -17,6 +17,7 @@ import { Effects } from "./Effects";
 import { Interior } from "./Interior";
 import { LabelTracker } from "./Labels";
 import { LinkLabelTracker } from "./LinkLabels";
+import { NoteSlips } from "./noteSlips";
 import { Oracles } from "./Oracles";
 import { RideTagTracker } from "./RideTags";
 import { Signs } from "./Signs";
@@ -93,6 +94,7 @@ export function Scene({ world }: { world: LoadedWorld }) {
         {theme === "city" && <DayProps world={world} />}
         {theme === "city" && <Traffic world={world} />}
         <Signs world={world} />
+        <NoteSlips world={world} />
         <Beacons world={world} />
         <PingRing world={world} />
         <Streams world={world} />
