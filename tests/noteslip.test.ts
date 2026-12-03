@@ -45,6 +45,11 @@ describe("noteSlipPlacement", () => {
     }
   }
 
+  it("sits at street level on the slab of a tall gate", () => {
+    const slip = noteSlipPlacement(lot({ h: 200 }), "simple", "api");
+    expect(slip.y).toBeLessThanOrEqual(6);
+  });
+
   it("sits on a pillar, not the thin slab, of a short gate", () => {
     const slip = noteSlipPlacement(lot({ h: 10 }), "simple", "api");
     expect(slip.y).toBeGreaterThan(0.7 + slip.h / 2 - 1e-6);

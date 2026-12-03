@@ -15,6 +15,8 @@ export const NOTE_SLIP_COLOR = "#ffe600";
 const OUT = 0.2;
 /** Height of the slip's centre above the base of its wall, kept within reach of the street. */
 const REACH = 2.4;
+/** A wall shorter than this cannot hold a slip. */
+const MIN_WALL = 2;
 
 export interface NoteSlip {
   /** Centre of the slip. It faces the street (towards low z). */
@@ -28,14 +30,14 @@ export interface NoteSlip {
 /** Where a Building's slip goes: on the wall nearest the street, off to one side of the signs. */
 export function noteSlipPlacement(lot: Lot, complexity: Complexity, role: Role = "code"): NoteSlip {
   const parts = buildingParts(lot, complexity, role);
-  // Among the tall pieces (a thin slab under towers is no wall), the one nearest the street.
-  const tallest = Math.max(...parts.map((p) => p.h));
-  const front = parts
-    .filter((p) => p.h >= tallest * 0.5)
-    .reduce((best, p) => {
-      const dz = p.cz - p.d / 2 - (best.cz - best.d / 2);
-      return dz < -1e-6 || (Math.abs(dz) <= 1e-6 && p.y < best.y) ? p : best;
-    });
+  // The piece standing lowest, nearest the street: the wall a player reaches from the ground.
+  // A piece too thin to hold a slip (a shallow slab under a short building) is skipped.
+  const roomy = parts.filter((p) => p.h >= MIN_WALL);
+  const front = (roomy.length ? roomy : parts).reduce((best, p) => {
+    const dy = p.y - best.y;
+    const dz = p.cz - p.d / 2 - (best.cz - best.d / 2);
+    return dy < -1e-6 || (Math.abs(dy) <= 1e-6 && dz < -1e-6) ? p : best;
+  });
   const h = Math.min(1.6, front.h * 0.8);
   const w = Math.min(1.2, front.w * 0.5);
   const y = Math.min(front.y + REACH, front.y + front.h - h / 2);
