@@ -14,8 +14,8 @@ export function WorldPicker() {
 
   return (
     <main className="picker">
-      <h1>ua-game</h1>
-      <p className="tagline">Explore a project as a neon city.</p>
+      <h1>Repo Island</h1>
+      <p className="tagline">Explore a project as a city on an island.</p>
 
       <h2>Worlds</h2>
       {worlds === null && <p className="muted">Loading worlds...</p>}

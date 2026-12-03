@@ -214,7 +214,7 @@ export function AiNotice({ world }: { world: LoadedWorld }) {
         <li>with the voice on (Settings): what you say while you hold X, and the text that is read aloud.</li>
       </ul>
       <p className="muted">
-        Lessons, change missions and the tour's speech are saved in <code>ua-game/.cache</code>, so each is sent once. Nothing is written
+        Lessons, change missions and the tour's speech are saved in the game's <code>.cache</code> folder, so each is sent once. Nothing is written
         into the project itself. Without a key none of this exists.
       </p>
       <div className="actions">

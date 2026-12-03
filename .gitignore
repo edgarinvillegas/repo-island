@@ -10,3 +10,6 @@ coverage/
 
 # Browser automation output
 .playwright-mcp/
+
+# understand-anything output for this project
+.ua/
