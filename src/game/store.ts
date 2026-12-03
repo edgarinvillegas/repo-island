@@ -28,6 +28,7 @@ import {
 import {
   emptySave,
   loadSave,
+  markNote,
   mark,
   markMission,
   markMode,
@@ -193,6 +194,8 @@ interface GameState {
   pathIds: readonly string[];
   /** Counts changes to the world's mission list (change missions arrive after the world opens). */
   missionRev: number;
+  /** The player's Notes in this World: Building id to its Note's text. */
+  notes: Readonly<Record<string, string>>;
 
   fetchWorlds(): Promise<void>;
   openWorld(name: string): Promise<void>;
@@ -255,6 +258,8 @@ interface GameState {
   showPath(buildingIds: string[]): void;
   /** Answers the tour's question. */
   answerCheckpoint(buildingId: string): void;
+  /** Pins a Note to a Building, replacing its old one; blank text removes it. */
+  setNote(buildingId: string, text: string): void;
   /** Forgets every mission score and the streak. */
   resetMissions(): void;
   /** Rides a stream from wherever the player is; `reverse` goes target to source. */
@@ -431,6 +436,7 @@ export const useGame = create<GameState>((set, get) => ({
   streak: 0,
   bestStreak: 0,
   missionRev: 0,
+  notes: {},
   ...fresh,
 
   async fetchWorlds() {
@@ -503,6 +509,7 @@ export const useGame = create<GameState>((set, get) => ({
         missionScores: save.missions,
         streak: save.streak,
         bestStreak: save.bestStreak,
+        notes: save.notes,
         ...fresh,
       });
     } catch (error) {
@@ -731,6 +738,15 @@ export const useGame = create<GameState>((set, get) => ({
     finish(question.id, "checkpoint", SCORE.checkpoint);
   },
 
+  setNote(buildingId, text) {
+    if (!get().world?.model.buildings.has(buildingId)) return;
+    const next = markNote(save, buildingId, text);
+    if (next === save) return;
+    save = next;
+    persist(save);
+    set({ notes: save.notes });
+  },
+
   resetMissions() {
     save = { ...save, missions: {}, streak: 0, bestStreak: 0 };
     persist(save);
@@ -773,8 +789,8 @@ export const useGame = create<GameState>((set, get) => ({
   resetProgress() {
     const { world } = get();
     if (!world) return;
-    // Lights only: mission scores have their own reset on the board.
-    save = { ...emptySave(world.name), mode: save.mode, missions: save.missions, streak: save.streak, bestStreak: save.bestStreak };
+    // Lights only: mission scores have their own reset on the board, and Notes are the player's own writing.
+    save = { ...emptySave(world.name), mode: save.mode, missions: save.missions, streak: save.streak, bestStreak: save.bestStreak, notes: save.notes };
     persist(save);
     set({ seen: new Set<string>(), understood: new Set<string>(), read: new Set<string>(), tourAt: TOUR_BEGIN });
   },

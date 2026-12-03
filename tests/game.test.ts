@@ -1,9 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { codebaseGraph } from "./fixtures";
 import { EventBus } from "../src/game/events";
 import {
   emptySave,
   loadSave,
   mark,
+  NOTE_MAX,
   parseSave,
   saveKey,
   writeSave,
@@ -47,6 +49,7 @@ describe("progress", () => {
       missions: {},
       streak: 0,
       bestStreak: 0,
+      notes: {},
     });
   });
 
@@ -78,6 +81,7 @@ describe("progress", () => {
       missions: {},
       streak: 0,
       bestStreak: 0,
+      notes: {},
     });
   });
 
@@ -95,6 +99,7 @@ describe("progress", () => {
       missions: {},
       streak: 0,
       bestStreak: 0,
+      notes: {},
     });
     // Without the graph nothing can be told apart yet: everything is kept as seen.
     expect(parseSave(old, "shop").seen).toEqual(["a", "a.f", "gone", "b"]);
@@ -130,5 +135,113 @@ describe("R inside a building", () => {
     expect(useGame.getState().interior).toBeNull();
     expect(useGame.getState().travel).not.toBe(before);
     expect(useGame.getState().travel).not.toBeNull();
+  });
+});
+
+describe("Notes", () => {
+  const cart = "file:app/services/cart.py";
+  const routes = "file:app/api/routes.py";
+
+  async function openShop(store: KeyValueStore, name = "notes-shop", graph: unknown = codebaseGraph) {
+    vi.stubGlobal("localStorage", store);
+    const { useGame } = await import("../src/game/store");
+    useGame.getState().openGraph(name, graph);
+    return useGame;
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("pins a Note to a Building", async () => {
+    const useGame = await openShop(memoryStore());
+    useGame.getState().setNote(cart, "auth tokens get refreshed here");
+    expect(useGame.getState().notes).toEqual({ [cart]: "auth tokens get refreshed here" });
+  });
+
+  it("replaces a Building's Note on save, trimmed, and removes it when blank", async () => {
+    const useGame = await openShop(memoryStore());
+    useGame.getState().setNote(cart, "fragile");
+    useGame.getState().setNote(routes, "entry point");
+    useGame.getState().setNote(cart, "  touch carefully  ");
+    expect(useGame.getState().notes).toEqual({ [cart]: "touch carefully", [routes]: "entry point" });
+    useGame.getState().setNote(cart, "   \n\t ");
+    expect(useGame.getState().notes).toEqual({ [routes]: "entry point" });
+  });
+
+  it("caps a Note at 280 characters", async () => {
+    const useGame = await openShop(memoryStore());
+    useGame.getState().setNote(cart, "a".repeat(NOTE_MAX + 20));
+    expect(useGame.getState().notes[cart]).toBe("a".repeat(NOTE_MAX));
+  });
+
+  it("ignores ids that are not Buildings of the open World", async () => {
+    const useGame = await openShop(memoryStore());
+    useGame.getState().setNote("class:app/services/cart.py:Cart", "a room");
+    useGame.getState().setNote("file:nowhere.py", "unknown");
+    expect(useGame.getState().notes).toEqual({});
+  });
+
+  it("keeps Notes when the same World is opened again, and only in that World", async () => {
+    const store = memoryStore();
+    let useGame = await openShop(store, "notes-a");
+    useGame.getState().setNote(cart, "ask Ana about this");
+    useGame = await openShop(store, "notes-b");
+    expect(useGame.getState().notes).toEqual({});
+    useGame = await openShop(store, "notes-a");
+    expect(useGame.getState().notes).toEqual({ [cart]: "ask Ana about this" });
+  });
+
+  it("drops only the Notes of Buildings gone after re-analysis", async () => {
+    const store = memoryStore();
+    let useGame = await openShop(store, "notes-reanalysed");
+    useGame.getState().setNote(cart, "fragile");
+    useGame.getState().setNote(routes, "entry point");
+    const withoutCart = {
+      ...codebaseGraph,
+      nodes: codebaseGraph.nodes.filter((n) => !n.id.includes("cart.py")),
+      edges: codebaseGraph.edges.filter((e) => !e.source.includes("cart.py") && !e.target.includes("cart.py")),
+    };
+    useGame = await openShop(store, "notes-reanalysed", withoutCart);
+    expect(useGame.getState().world!.model.buildings.has(cart)).toBe(false);
+    expect(useGame.getState().notes).toEqual({ [routes]: "entry point" });
+  });
+
+  it("loads a version 2 save from before Notes with its progress and no Notes", async () => {
+    const store = memoryStore();
+    const old = { version: 2, world: "notes-old", seen: [cart], understood: [], read: [], tourStep: 0, mode: "missions", missions: {}, streak: 2, bestStreak: 5 };
+    store.setItem(saveKey("notes-old"), JSON.stringify(old));
+    const useGame = await openShop(store, "notes-old");
+    expect([...useGame.getState().seen]).toEqual([cart]);
+    expect(useGame.getState().mode).toBe("missions");
+    expect(useGame.getState().bestStreak).toBe(5);
+    expect(useGame.getState().notes).toEqual({});
+    store.setItem(saveKey("notes-old"), JSON.stringify({ ...old, notes: ["not", "a", "map"] }));
+    expect((await openShop(store, "notes-old")).getState().notes).toEqual({});
+    // Stored entries that are not text or are blank are dropped; over-long text is cut.
+    const notes = { [cart]: 7, [routes]: "b".repeat(NOTE_MAX + 5), "file:app/db/models.py": "   " };
+    store.setItem(saveKey("notes-old"), JSON.stringify({ ...old, notes }));
+    expect((await openShop(store, "notes-old")).getState().notes).toEqual({ [routes]: "b".repeat(NOTE_MAX) });
+  });
+
+  it("leaves Notes alone on the mission/score reset, and Notes leave scores alone", async () => {
+    const store = memoryStore();
+    const useGame = await openShop(store, "notes-reset");
+    useGame.getState().setMode("missions");
+    useGame.getState().setNote(cart, "fragile");
+    const { missionScores, streak, bestStreak } = useGame.getState();
+    useGame.getState().setNote(routes, "entry point");
+    useGame.getState().setNote(cart, "");
+    expect(useGame.getState()).toMatchObject({ missionScores, streak, bestStreak });
+    useGame.getState().resetMissions();
+    expect(useGame.getState().notes).toEqual({ [routes]: "entry point" });
+    expect((await openShop(store, "notes-reset")).getState().notes).toEqual({ [routes]: "entry point" });
+  });
+
+  it("keeps Notes when the lights are reset", async () => {
+    const store = memoryStore();
+    const useGame = await openShop(store, "notes-lights");
+    useGame.getState().setNote(cart, "fragile");
+    useGame.getState().resetProgress();
+    expect(useGame.getState().notes).toEqual({ [cart]: "fragile" });
+    expect((await openShop(store, "notes-lights")).getState().notes).toEqual({ [cart]: "fragile" });
   });
 });

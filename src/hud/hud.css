@@ -636,6 +636,56 @@ button {
   margin: 0 0 12px;
 }
 
+/* A Note is the player's own mark: the same yellow in every theme. */
+.info-panel .note {
+  --note: #ffd84d;
+  margin: 0 0 12px;
+}
+
+.info-panel .note-text {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-left: 3px solid var(--note);
+  background: color-mix(in srgb, var(--note) 10%, transparent);
+  border-radius: 4px;
+}
+
+.info-panel .note textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--text);
+  background: color-mix(in srgb, var(--note) 6%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--note) 55%, transparent);
+  border-radius: 6px;
+}
+
+.info-panel .note textarea:focus {
+  outline: 2px solid var(--note);
+  outline-offset: 1px;
+}
+
+.info-panel .note-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.info-panel .note-bar .go + .go {
+  margin-left: 0;
+}
+
+.info-panel .note-bar .muted {
+  margin-right: auto;
+  font-size: 12px;
+}
+
 .info-panel .tags,
 .info-panel .rooms,
 .info-panel .links {

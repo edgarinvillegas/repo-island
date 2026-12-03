@@ -19,6 +19,8 @@ export interface SaveData {
   /** Answers given right at the first try in a row, and the longest such run. */
   streak: number;
   bestStreak: number;
+  /** The player's Notes: Building id to its Note's text. */
+  notes: Record<string, string>;
 }
 
 /** "explore": free roam, nothing asked of the player. "missions": the game layer on top. */
@@ -43,6 +45,12 @@ export interface KnownIds {
   missions?: ReadonlySet<string>;
 }
 
+/** The longest a Note can be, in characters. */
+export const NOTE_MAX = 280;
+
+/** A Note's text as kept: trimmed and cut to the limit. Empty means no Note. */
+export const cleanNote = (text: string): string => text.trim().slice(0, NOTE_MAX).trimEnd();
+
 export const saveKey = (world: string) => `ua-game:save:${world}`;
 
 /**
@@ -63,6 +71,7 @@ export function emptySave(world: string): SaveData {
     missions: {},
     streak: 0,
     bestStreak: 0,
+    notes: {},
   };
 }
 
@@ -96,8 +105,8 @@ export function parseSave(text: string | null, world: string, known?: KnownIds):
       return emptySave(world);
     }
     if (!seen || !understood || !read) return emptySave(world);
+    const building = (id: string) => !known || (known.nodes.has(id) && known.buildings.has(id));
     if (known) {
-      const building = (id: string) => known.nodes.has(id) && known.buildings.has(id);
       seen = seen.filter(building);
       understood = understood.filter(building);
       read = read.filter((id) => known.nodes.has(id) && !known.buildings.has(id));
@@ -110,6 +119,14 @@ export function parseSave(text: string | null, world: string, known?: KnownIds):
     if (raw.missions && typeof raw.missions === "object" && !Array.isArray(raw.missions)) {
       for (const [id, score] of Object.entries(raw.missions as Record<string, unknown>)) {
         if (typeof score === "number" && score >= 0 && (!known?.missions || known.missions.has(id) || isAiScore(id))) missions[id] = score;
+      }
+    }
+    // Notes, too, arrived after version 2: a save without them has none.
+    const notes: Record<string, string> = {};
+    if (raw.notes && typeof raw.notes === "object" && !Array.isArray(raw.notes)) {
+      for (const [id, text] of Object.entries(raw.notes as Record<string, unknown>)) {
+        const note = typeof text === "string" ? cleanNote(text) : "";
+        if (note && building(id)) notes[id] = note;
       }
     }
     const count = (value: unknown) => (typeof value === "number" && value >= 0 ? Math.floor(value) : 0);
@@ -125,6 +142,7 @@ export function parseSave(text: string | null, world: string, known?: KnownIds):
       missions,
       streak,
       bestStreak: Math.max(streak, count(raw.bestStreak)),
+      notes,
     };
   } catch {
     return emptySave(world);
@@ -165,6 +183,14 @@ export function markStreak(save: SaveData, clean: boolean): SaveData {
   if (!clean) return save.streak === 0 ? save : { ...save, streak: 0 };
   const streak = save.streak + 1;
   return { ...save, streak, bestStreak: Math.max(save.bestStreak, streak) };
+}
+
+/** Returns a new save with a Building's Note set, or removed when the text is blank (same object if nothing changed). */
+export function markNote(save: SaveData, buildingId: string, text: string): SaveData {
+  const note = cleanNote(text);
+  if (note === (save.notes[buildingId] ?? "")) return save;
+  const { [buildingId]: _old, ...others } = save.notes;
+  return { ...save, notes: note ? { ...others, [buildingId]: note } : others };
 }
 
 /** Points earned over every mission and checkpoint. */
